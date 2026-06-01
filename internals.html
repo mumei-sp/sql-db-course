@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Under the Hood — Database Internals, Animated</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Spline+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0b0e14; --ink2:#11151f; --panel:#141a26; --panel2:#1a2231;
+  --line:#26303f; --line2:#324155;
+  --amber:#ffb000; --amber-dim:#9a6a05;
+  --cyan:#3ad7ff; --cyan-dim:#1a6a85;
+  --green:#46e891; --red:#ff5d6c; --violet:#b794ff;
+  --txt:#dfe6f0; --mut:#8a98ac; --faint:#5d6b80;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  --disp:'Syne',sans-serif;
+  --body:'Spline Sans',sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--ink); color:var(--txt);
+  font-family:var(--body); font-size:16px; line-height:1.6;
+  background-image:
+    linear-gradient(var(--line) 1px,transparent 1px),
+    linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:44px 44px;
+  background-position:center;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:1;
+  background:radial-gradient(ellipse at 50% -10%,rgba(255,176,0,.07),transparent 55%),
+             radial-gradient(ellipse at 90% 110%,rgba(58,215,255,.06),transparent 50%);
+}
+body::after{ /* grain */
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:2; opacity:.035;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px;position:relative;z-index:3}
+
+/* ---------- NAV ---------- */
+nav{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);
+  background:rgba(11,14,20,.82);border-bottom:1px solid var(--line);
+}
+nav .wrap{display:flex;align-items:center;gap:14px;height:56px;flex-wrap:wrap}
+nav .brand{font-family:var(--mono);font-weight:700;color:var(--amber);letter-spacing:.5px;font-size:.85rem;white-space:nowrap}
+nav .brand b{color:var(--txt)}
+nav .links{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
+nav a{font-family:var(--mono);font-size:.72rem;color:var(--mut);text-decoration:none;padding:5px 8px;border-radius:6px;transition:.18s;white-space:nowrap}
+nav a:hover{color:var(--amber);background:var(--panel)}
+
+/* ---------- HERO ---------- */
+header{padding:90px 0 50px;text-align:left;position:relative}
+.kicker{font-family:var(--mono);color:var(--cyan);font-size:.78rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:18px}
+h1{font-family:var(--disp);font-weight:800;font-size:clamp(2.6rem,7vw,5.4rem);line-height:.96;margin:0 0 22px;letter-spacing:-1px}
+h1 .glow{color:var(--amber);text-shadow:0 0 32px rgba(255,176,0,.45)}
+.lede{font-size:1.15rem;color:var(--mut);max-width:620px}
+.lede b{color:var(--txt)}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:28px}
+.tag{font-family:var(--mono);font-size:.7rem;color:var(--faint);border:1px solid var(--line2);padding:4px 10px;border-radius:99px}
+
+/* ---------- SECTIONS ---------- */
+section{padding:54px 0;border-top:1px dashed var(--line2)}
+.sec-no{font-family:var(--mono);color:var(--amber-dim);font-size:.8rem;letter-spacing:2px}
+h2{font-family:var(--disp);font-weight:800;font-size:clamp(1.8rem,4vw,2.9rem);margin:6px 0 8px;letter-spacing:-.5px;line-height:1.02}
+.sub{color:var(--mut);max-width:640px;margin-bottom:26px}
+.sub b{color:var(--txt)}
+
+/* lab panel */
+.lab{
+  background:linear-gradient(180deg,var(--panel),var(--ink2));
+  border:1px solid var(--line2);border-radius:16px;padding:22px;
+  box-shadow:0 20px 60px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.03);
+  position:relative;overflow:hidden;
+}
+.lab-head{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.lab-head .dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:14px 0 0 var(--amber),28px 0 0 var(--green)}
+.lab-head .ttl{font-family:var(--mono);font-size:.74rem;color:var(--faint);margin-left:8px;letter-spacing:1px}
+
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+button.btn{
+  font-family:var(--mono);font-size:.76rem;font-weight:600;cursor:pointer;
+  background:var(--panel2);color:var(--txt);border:1px solid var(--line2);
+  padding:9px 14px;border-radius:9px;transition:.15s;letter-spacing:.3px;
+}
+button.btn:hover{border-color:var(--amber);color:var(--amber);transform:translateY(-1px)}
+button.btn:active{transform:translateY(0)}
+button.btn.accent{background:rgba(255,176,0,.12);border-color:var(--amber-dim);color:var(--amber)}
+button.btn.cyan{background:rgba(58,215,255,.1);border-color:var(--cyan-dim);color:var(--cyan)}
+button.btn.danger{background:rgba(255,93,108,.12);border-color:#7a2a30;color:var(--red)}
+button.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+.readout{font-family:var(--mono);font-size:.78rem;color:var(--mut);display:flex;gap:18px;flex-wrap:wrap;margin-top:6px}
+.readout b{color:var(--cyan)}
+.readout .hl{color:var(--amber)}
+
+/* why-grid cards */
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:26px}
+.card{border:1px solid var(--line2);border-radius:12px;padding:16px 18px;background:var(--ink2);position:relative}
+.card h4{font-family:var(--mono);font-size:.72rem;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
+.card.why-c h4{color:var(--green)}
+.card.prob h4{color:var(--amber)}
+.card.alt h4{color:var(--violet)}
+.card.trade h4{color:var(--red)}
+.card p{margin:0;font-size:.92rem;color:var(--mut)}
+.card p code,.inline-code{font-family:var(--mono);font-size:.85em;color:var(--cyan);background:rgba(58,215,255,.08);padding:1px 5px;border-radius:4px}
+
+.note{font-family:var(--mono);font-size:.78rem;color:var(--faint);border-left:2px solid var(--amber-dim);padding:4px 0 4px 14px;margin-top:18px}
+.note b{color:var(--amber)}
+
+/* legend */
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:.72rem;color:var(--mut);margin-bottom:14px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+/* ---------- SLOTTED PAGE viz ---------- */
+.page-box{
+  position:relative;width:100%;height:118px;border:1px solid var(--line2);border-radius:10px;
+  background:repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(255,255,255,.02) 39px,rgba(255,255,255,.02) 40px);
+  overflow:hidden;font-family:var(--mono);
+}
+.pg-layer{position:absolute;top:0;bottom:0}
+.pg-header{left:0;width:46px;background:rgba(183,148,255,.14);border-right:1px dashed var(--line2);display:flex;align-items:center;justify-content:center}
+.pg-header span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:.6rem;color:var(--violet);letter-spacing:2px}
+.slot{position:absolute;top:6px;height:26px;border-radius:5px;background:rgba(58,215,255,.18);border:1px solid var(--cyan-dim);
+  display:flex;align-items:center;justify-content:center;font-size:.62rem;color:var(--cyan);transition:all .5s cubic-bezier(.5,.1,.2,1)}
+.slot.dead{background:rgba(120,120,120,.12);border-color:#3a3a3a;color:var(--faint);text-decoration:line-through}
+.tuple{position:absolute;bottom:8px;height:64px;border-radius:6px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:.62rem;color:#0b0e14;font-weight:700;transition:all .55s cubic-bezier(.5,.1,.2,1);overflow:hidden}
+.tuple small{font-size:.54rem;opacity:.7;font-weight:500}
+.tuple.gone{opacity:0;transform:scale(.8)}
+.freespace{bottom:8px;height:64px;border:1px dashed var(--line2);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:.6rem;transition:all .55s;background:repeating-linear-gradient(45deg,transparent,transparent 6px,rgba(255,255,255,.02) 6px,rgba(255,255,255,.02) 12px)}
+.ptr{position:absolute;height:0;border-top:1px solid var(--amber);opacity:.6}
+
+/* row/col store grid */
+.tbl-grid{display:inline-grid;gap:3px;font-family:var(--mono);font-size:.66rem}
+.cell{width:64px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:var(--panel2);color:var(--mut);transition:.25s;border:1px solid transparent}
+.cell.head{background:transparent;color:var(--faint);font-weight:700}
+.cell.read{background:rgba(255,176,0,.85);color:#0b0e14;font-weight:700;border-color:var(--amber)}
+.cell.skip{opacity:.28}
+.cell.scan{background:rgba(58,215,255,.25);border-color:var(--cyan-dim);color:var(--cyan)}
+
+/* svg trees */
+svg.viz{width:100%;height:auto;display:block;background:var(--ink2);border-radius:10px;border:1px solid var(--line)}
+.node-rect{fill:var(--panel2);stroke:var(--line2);transition:.3s}
+.node-rect.path{stroke:var(--amber);stroke-width:2.4px;fill:rgba(255,176,0,.08)}
+.node-rect.leaf{fill:rgba(58,215,255,.06);stroke:var(--cyan-dim)}
+.node-rect.flash{fill:rgba(70,232,145,.18);stroke:var(--green)}
+.node-txt{font-family:var(--mono);font-size:12px;fill:var(--txt)}
+.edge{stroke:var(--line2);stroke-width:1.4px;fill:none}
+.edge.path{stroke:var(--amber);stroke-width:2.4px}
+.leaf-link{stroke:var(--cyan-dim);stroke-dasharray:3 3;stroke-width:1.4px;fill:none}
+
+/* buffer pool */
+.bp-wrap{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:center}
+@media(max-width:680px){.bp-wrap{grid-template-columns:1fr;text-align:center}}
+.disk,.mem{border:1px solid var(--line2);border-radius:10px;padding:14px;background:var(--ink2)}
+.disk h5,.mem h5{font-family:var(--mono);font-size:.7rem;letter-spacing:1px;margin:0 0 12px;color:var(--faint)}
+.frames,.pages{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
+.pg{width:42px;height:50px;border-radius:6px;background:var(--panel2);border:1px solid var(--line2);
+  display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.74rem;color:var(--mut);transition:.3s;position:relative}
+.pg.cached{box-shadow:0 0 0 2px var(--cyan-dim) inset;color:var(--cyan)}
+.pg.hit{background:rgba(70,232,145,.3);border-color:var(--green);color:var(--green)}
+.pg.miss{background:rgba(255,93,108,.25);border-color:var(--red);color:var(--red)}
+.pg.dirty::after{content:"●";position:absolute;top:-7px;right:-3px;color:var(--amber);font-size:.7rem}
+.pg.clockhand{outline:2px dashed var(--amber);outline-offset:2px}
+.arrow{font-family:var(--mono);color:var(--faint);font-size:1.4rem;text-align:center}
+
+/* WAL */
+.wal-track{display:flex;gap:6px;flex-wrap:wrap;min-height:44px;align-items:center;padding:10px;border:1px solid var(--line2);border-radius:10px;background:var(--ink2);font-family:var(--mono)}
+.logrec{padding:5px 9px;border-radius:6px;background:rgba(70,232,145,.14);border:1px solid var(--green);color:var(--green);font-size:.7rem;animation:pop .4s}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.datarow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;font-family:var(--mono)}
+.dcell{padding:8px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line2);font-size:.74rem;transition:.3s}
+.dcell.fresh{border-color:var(--amber);color:var(--amber)}
+.dcell.lost{opacity:.25;text-decoration:line-through}
+
+/* MVCC */
+.ver-chain{display:flex;align-items:center;gap:0;flex-wrap:wrap;font-family:var(--mono);font-size:.72rem}
+.ver{padding:10px 14px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);position:relative}
+.ver.live{border-color:var(--green);color:var(--green)}
+.ver.dead{opacity:.4;border-style:dashed;text-decoration:line-through}
+.ver small{display:block;color:var(--faint);font-size:.6rem}
+.ver-arrow{color:var(--faint);padding:0 6px}
+.txn{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;font-family:var(--mono);font-size:.72rem;margin:4px 6px 4px 0}
+.txn.t1{background:rgba(58,215,255,.12);border:1px solid var(--cyan-dim);color:var(--cyan)}
+.txn.t2{background:rgba(255,176,0,.12);border:1px solid var(--amber-dim);color:var(--amber)}
+
+/* join viz */
+.join-cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+@media(max-width:600px){.join-cols{grid-template-columns:1fr}}
+.jcol h5{font-family:var(--mono);font-size:.72rem;color:var(--faint);margin:0 0 8px}
+.jrow{padding:7px 12px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);margin-bottom:5px;font-family:var(--mono);font-size:.74rem;transition:.2s}
+.jrow.active{border-color:var(--amber);background:rgba(255,176,0,.12);color:var(--amber)}
+.jrow.probe{border-color:var(--cyan-dim);background:rgba(58,215,255,.12);color:var(--cyan)}
+.jrow.match{border-color:var(--green);background:rgba(70,232,145,.18);color:var(--green)}
+
+/* compare table */
+.cmp{width:100%;border-collapse:collapse;font-size:.86rem;margin-top:8px;overflow:hidden;border-radius:10px}
+.cmp th,.cmp td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}
+.cmp th{font-family:var(--mono);font-size:.7rem;letter-spacing:1px;text-transform:uppercase;color:var(--faint);background:var(--ink2)}
+.cmp td{color:var(--mut)}
+.cmp td:first-child{font-family:var(--mono);color:var(--txt);font-size:.8rem}
+.cmp .good{color:var(--green)} .cmp .bad{color:var(--red)} .cmp .mid{color:var(--amber)}
+
+/* ---------- GLOSSARY ---------- */
+.hero-gloss{display:inline-block;margin-top:26px;font-family:var(--mono);font-size:.8rem;color:var(--cyan);
+  text-decoration:none;border:1px dashed var(--cyan-dim);padding:9px 16px;border-radius:99px;transition:.18s}
+.hero-gloss:hover{background:rgba(58,215,255,.1);transform:translateY(-1px)}
+.gloss-search{width:100%;font-family:var(--mono);font-size:.9rem;color:var(--txt);background:var(--ink2);
+  border:1px solid var(--line2);border-radius:10px;padding:13px 16px;margin-bottom:14px;outline:none}
+.gloss-search:focus{border-color:var(--cyan)}
+.gloss-search::placeholder{color:var(--faint)}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:20px}
+.chip{font-family:var(--mono);font-size:.7rem;cursor:pointer;color:var(--mut);background:var(--panel2);
+  border:1px solid var(--line2);padding:6px 12px;border-radius:99px;transition:.15s;text-transform:lowercase}
+.chip:hover{color:var(--cyan)}
+.chip.active{background:rgba(255,176,0,.14);border-color:var(--amber-dim);color:var(--amber)}
+.gterms{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:13px}
+.gterm{border:1px solid var(--line2);border-radius:12px;padding:15px 17px;background:var(--ink2);transition:.18s}
+.gterm:hover{border-color:var(--line2);transform:translateY(-2px);box-shadow:0 12px 30px -20px #000}
+.gterm .gt{font-family:var(--mono);font-weight:700;color:var(--amber);font-size:.92rem;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.gterm .gcat{font-family:var(--mono);font-size:.58rem;color:var(--faint);border:1px solid var(--line);padding:2px 7px;border-radius:99px;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0}
+.gterm .gdef{margin:9px 0 0;font-size:.9rem;color:var(--txt)}
+.gterm .glike{margin:8px 0 0;font-size:.84rem;color:var(--mut)}
+.gterm .glike b{color:var(--green);font-family:var(--mono);font-size:.72rem}
+.gterm .gex{margin:9px 0 0;font-family:var(--mono);font-size:.74rem;color:var(--cyan);background:rgba(58,215,255,.06);
+  border-left:2px solid var(--cyan-dim);padding:7px 10px;border-radius:0 6px 6px 0;white-space:pre-wrap;line-height:1.5}
+.gloss-empty{font-family:var(--mono);color:var(--faint);padding:30px;text-align:center}
+.gloss-count{font-family:var(--mono);font-size:.72rem;color:var(--faint);margin-bottom:16px}
+footer{padding:60px 0 80px;border-top:1px dashed var(--line2);color:var(--faint);font-family:var(--mono);font-size:.8rem}
+footer b{color:var(--amber)}
+.bigq{font-family:var(--disp);font-size:1.3rem;color:var(--txt);margin:10px 0 4px;font-weight:700}
+a.inl{color:var(--cyan);text-decoration:none;border-bottom:1px dotted var(--cyan-dim)}
+
+.scrollhint{font-family:var(--mono);font-size:.7rem;color:var(--faint);margin-top:8px}
+::selection{background:var(--amber);color:#0b0e14}
+</style>
+</head>
+<body>
+<style id="sbcss">
+#seriesbar{font-family:'JetBrains Mono',ui-monospace,monospace;background:#06080c;border-bottom:1px solid #1d2633;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;position:relative;z-index:60}
+#seriesbar .sb-home{color:#ffb000;text-decoration:none;font-weight:700;font-size:.74rem;letter-spacing:.5px}
+#seriesbar nav{margin-left:auto;display:flex;gap:3px;flex-wrap:wrap}
+#seriesbar nav a{color:#7c8aa0;text-decoration:none;font-size:.7rem;padding:4px 9px;border-radius:6px;transition:.15s}
+#seriesbar nav a:hover{color:#3ad7ff;background:#11151f}
+#seriesbar nav a.cur{color:#0a0d13;background:#3ad7ff;font-weight:700}
+</style><div id="seriesbar"><a class="sb-home" href="index.html">▚ SQL × DB · the full course</a><nav><a href="index.html">Home</a><a href="sql-guide.html">01 · Guide</a><a href="internals.html" class="cur">02 · Internals</a><a href="distributed.html">03 · Distributed</a><a href="workbook.html">04 · Workbook</a></nav></div>
+
+<nav><div class="wrap">
+  <div class="brand">▚ UNDER&nbsp;THE&nbsp;<b>HOOD</b></div>
+  <div class="links">
+    <a href="#glossary" style="color:var(--cyan)">★ glossary</a>
+    <a href="#journey">journey</a>
+    <a href="#pages">slotted pages</a>
+    <a href="#storage">row vs col</a>
+    <a href="#btree">b+tree</a>
+    <a href="#buffer">buffer pool</a>
+    <a href="#wal">wal</a>
+    <a href="#mvcc">mvcc</a>
+    <a href="#joins">joins</a>
+    <a href="#lsm">b-tree vs lsm</a>
+  </div>
+</div></nav>
+
+<header><div class="wrap">
+  <div class="kicker">Database Internals · interactive</div>
+  <h1>What the engine<br>actually <span class="glow">does</span><br>with your bytes.</h1>
+  <p class="lede">You wrote <b>SELECT</b>. Underneath, a storage engine is laying out tuples on fixed-size pages, walking a B+tree, juggling a buffer pool, and journaling to a log so a power cut can't lose your data. <b>Drive each mechanism yourself below</b> — then read why it's built this way, what it would cost to do otherwise, and the tradeoff that makes it the standard.</p>
+  <div class="tags">
+    <span class="tag">click the buttons</span>
+    <span class="tag">every diagram is live</span>
+    <span class="tag">built for SDE3+ interviews</span>
+  </div>
+  <a href="#glossary" class="hero-gloss">New to these words? → start with the plain-English glossary</a>
+  <div class="scrollhint">↓ scroll · everything responds</div>
+</div></header>
+
+<!-- ============ GLOSSARY ============ -->
+<section id="glossary"><div class="wrap">
+  <div class="sec-no">★ / START HERE</div>
+  <h2>Plain-English glossary</h2>
+  <p class="sub">Every term used on this page (and in the SQL guide), each with a <b>plain definition</b>, an <b>everyday analogy</b>, and a <b>tiny example</b>. Type to search, or filter by topic. Come back here whenever a word trips you up.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">jargon_decoder.search</span></div>
+    <input class="gloss-search" id="gloss-search" placeholder="search a term… e.g. 'index', 'dirty', 'snapshot'">
+    <div class="chips" id="gloss-chips"></div>
+    <div class="gloss-count" id="gloss-count"></div>
+    <div class="gterms" id="gloss-terms"></div>
+  </div>
+</div></section>
+
+<!-- ============ JOURNEY ============ -->
+<section id="journey"><div class="wrap">
+  <div class="sec-no">00 / THE PATH</div>
+  <h2>From one SELECT to spinning disk</h2>
+  <p class="sub">A query is <b>declarative</b> — you say <i>what</i>, the engine decides <i>how</i>. Click through the pipeline; each stage hands work to the next.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">query_pipeline.trace</span></div>
+    <svg class="viz" id="pipe-svg" viewBox="0 0 980 150"></svg>
+    <div class="controls">
+      <button class="btn accent" id="pipe-step">▶ Advance stage</button>
+      <button class="btn" id="pipe-reset">↺ Reset</button>
+    </div>
+    <div class="readout" id="pipe-note">Stage: <b>idle</b> — press advance.</div>
+  </div>
+  <div class="note">Everything past the optimizer touches <b>pages</b> in the <b>buffer pool</b>, backed by files on disk. That's where the real engineering lives — so that's where we start.</div>
+</div></section>
+
+<!-- ============ SLOTTED PAGES ============ -->
+<section id="pages"><div class="wrap">
+  <div class="sec-no">01 / STORAGE LAYOUT</div>
+  <h2>The slotted page</h2>
+  <p class="sub">Disk is read/written in fixed-size <b>pages</b> (commonly 8&nbsp;KB). The problem: rows are <b>variable length</b> and get inserted &amp; deleted constantly. How do you pack them, find them fast, and reclaim space — without breaking every index that points at them? The answer almost every engine landed on: a <b>slotted page</b>.</p>
+
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">page #42 · 8KB · slotted layout</span></div>
+    <div class="legend">
+      <span><i style="background:rgba(183,148,255,.5)"></i>header</span>
+      <span><i style="background:var(--cyan)"></i>slot directory (grows →)</span>
+      <span><i style="background:var(--amber)"></i>tuples (grow ←)</span>
+      <span><i style="background:transparent;border:1px dashed var(--line2)"></i>free space</span>
+    </div>
+    <div class="page-box" id="pagebox"></div>
+    <div class="controls">
+      <button class="btn accent" id="pg-insert">+ Insert record</button>
+      <button class="btn danger" id="pg-delete">– Delete a record</button>
+      <button class="btn cyan" id="pg-compact">⇄ Compact (vacuum)</button>
+      <button class="btn" id="pg-reset">↺ Reset</button>
+    </div>
+    <div class="readout">
+      records: <b id="pg-live">0</b> &nbsp;·&nbsp; dead slots: <span class="hl" id="pg-dead">0</span>
+      &nbsp;·&nbsp; free contiguous: <b id="pg-free">100%</b>
+      &nbsp;·&nbsp; fragmented holes: <span class="hl" id="pg-frag">0</span>
+    </div>
+    <div class="readout" id="pg-log" style="color:var(--faint)">› insert a few records, delete one, then compact and watch the slot numbers stay put.</div>
+  </div>
+
+  <div class="why">
+    <div class="card why-c"><h4>Why this design</h4><p>The <b>slot directory</b> at the front maps a small integer (the slot #) to a byte offset. A row's identity is <code>(page_id, slot#)</code> — its <b>TID/RID</b> — which <i>never changes</i> even when the tuple physically moves inside the page. Indexes point at the slot, not the offset.</p></div>
+    <div class="card prob"><h4>The problem it solves</h4><p>Variable-length rows + deletes leave <b>holes</b>. Without indirection, reclaiming a hole means moving a tuple, which would change its address and <b>invalidate every index entry</b> pointing to it. The slot layer absorbs the move.</p></div>
+    <div class="card alt"><h4>If you did it another way</h4><p><b>Fixed-length slots:</b> simple, O(1) addressing — but wastes space on short rows and can't fit long ones. <b>Append-only, no compaction:</b> fast writes but the page bloats with dead space until it's useless.</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>One extra indirection (read the slot, then the tuple) and a periodic <b>compaction</b> cost. In exchange: stable row ids, in-page space reuse, and indexes that survive reorganization. Universally judged worth it.</p></div>
+  </div>
+  <div class="note"><b>Interview line:</b> "Slot directory gives a stable logical row id over a movable physical offset — that decoupling is what lets the engine compact a page without touching the indexes."</div>
+</div></section>
+
+<!-- ============ ROW vs COLUMN ============ -->
+<section id="storage"><div class="wrap">
+  <div class="sec-no">02 / TUPLE ORIENTATION</div>
+  <h2>Row-store vs column-store</h2>
+  <p class="sub">Same table, two physical layouts. Run the query <span class="inline-code">SELECT AVG(salary)</span> and watch which bytes the engine is forced to read off disk.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">io_simulator · employees</span></div>
+    <div class="controls">
+      <button class="btn accent" id="store-toggle">layout: ROW-STORE</button>
+      <button class="btn cyan" id="store-run">▶ Run AVG(salary)</button>
+      <button class="btn" id="store-reset">↺ Reset</button>
+    </div>
+    <div id="store-grid" style="margin:14px 0;overflow-x:auto"></div>
+    <div class="readout">pages read from disk: <b id="store-io">0</b> &nbsp;·&nbsp; useful bytes: <span class="hl" id="store-useful">0%</span></div>
+    <div class="readout" id="store-note" style="color:var(--faint)">› In a row-store, the whole row sits together, so reading one column drags the others along.</div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Row-store wins</h4><p><b>OLTP.</b> "Fetch / update this one order" touches every column of a few rows — and they're all adjacent. One page read gets the whole row.</p></div>
+    <div class="card alt"><h4>Column-store wins</h4><p><b>OLAP.</b> "Average salary over 50M rows" reads only the salary column, packed contiguously. Plus same-type columns <b>compress</b> 5–10× (run-length, dictionary).</p></div>
+    <div class="card prob"><h4>The problem each solves</h4><p>Disk/SSD I/O is the bottleneck and you read in <b>pages</b>, not bytes. Orientation decides how much <i>irrelevant</i> data rides along in each page.</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>Column-stores make single-row writes/reads expensive (a row is scattered across N column files) — great for warehouses, poor for transactional apps. Hence two different systems, often with ETL between them.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ B+TREE ============ -->
+<section id="btree"><div class="wrap">
+  <div class="sec-no">03 / THE INDEX</div>
+  <h2>The B+tree</h2>
+  <p class="sub">An index has to answer equality <i>and</i> range lookups, stay balanced under inserts, and minimize <b>disk reads</b>. Insert keys below and watch nodes <b>split</b> when full. Then search a key and follow the path the engine walks.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">b+tree · order 4 (max 3 keys / node)</span></div>
+    <svg class="viz" id="btree-svg" viewBox="0 0 980 320"></svg>
+    <div class="controls">
+      <button class="btn accent" id="bt-insert">+ Insert random key</button>
+      <button class="btn cyan" id="bt-search">⌕ Search a key</button>
+      <button class="btn" id="bt-seq">+ Insert 1,2,3,4,5…</button>
+      <button class="btn" id="bt-reset">↺ Reset</button>
+    </div>
+    <div class="readout">keys: <b id="bt-count">0</b> &nbsp;·&nbsp; tree height: <span class="hl" id="bt-height">1</span> &nbsp;·&nbsp; disk reads for last search: <b id="bt-reads">–</b></div>
+    <div class="readout" id="bt-note" style="color:var(--faint)">› Notice: the tree grows in height very slowly — that's the whole point.</div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Why a B+tree</h4><p><b>High fanout</b> → shallow tree. A node = one page holding hundreds of keys, so a billion rows is ~3–4 levels deep = <b>3–4 disk reads</b> to find any row. All values live in the <b>leaves</b>, which are <b>linked</b> for fast range scans.</p></div>
+    <div class="card alt"><h4>If you used something else</h4><p><b>Binary search tree:</b> ~30 levels for a billion rows = 30 random reads. <b>Hash index:</b> O(1) equality but <b>no ranges, no ORDER BY</b>. <b>Sorted file:</b> great reads, but every insert shifts data — O(n).</p></div>
+    <div class="card prob"><h4>The problem it solves</h4><p>Stay balanced (predictable depth) while supporting inserts/deletes <i>and</i> ordered scans, all while each node maps cleanly onto a disk page so the tree is "disk-shaped."</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>Splits/merges and node maintenance cost write effort; random in-place updates cause <b>write amplification</b> (the door LSM-trees walk through — see §08). Worth it for read-heavy, range-friendly workloads.</p></div>
+  </div>
+  <div class="note"><b>Leftmost-prefix:</b> a composite index on <code>(a,b,c)</code> is one B+tree sorted by a, then b, then c — which is exactly why it can serve <code>WHERE a=?</code> and <code>a=? AND b=?</code> but not <code>b=?</code> alone.</div>
+</div></section>
+
+<!-- ============ BUFFER POOL ============ -->
+<section id="buffer"><div class="wrap">
+  <div class="sec-no">04 / MEMORY</div>
+  <h2>The buffer pool</h2>
+  <p class="sub">Disk is ~100,000× slower than RAM, so the engine caches hot pages in a fixed pool of <b>frames</b>. When it's full and you need a new page, something must be <b>evicted</b>. Request pages and watch hits, misses, and the <b>clock</b> eviction hand.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">buffer_pool · 4 frames · CLOCK eviction</span></div>
+    <div class="bp-wrap">
+      <div class="disk"><h5>DISK · all pages</h5><div class="pages" id="bp-disk"></div></div>
+      <div class="arrow">⇄</div>
+      <div class="mem"><h5>RAM · 4 frames</h5><div class="frames" id="bp-mem"></div></div>
+    </div>
+    <div class="controls">
+      <button class="btn accent" id="bp-read">⌕ Read random page</button>
+      <button class="btn" id="bp-readhot">⌕ Read a hot page (P1/P2)</button>
+      <button class="btn cyan" id="bp-write">✎ Write (dirty) random page</button>
+      <button class="btn" id="bp-flush">↧ Flush dirty</button>
+      <button class="btn" id="bp-reset">↺ Reset</button>
+    </div>
+    <div class="readout">hits: <b id="bp-hits">0</b> &nbsp;·&nbsp; misses: <span class="hl" id="bp-miss">0</span> &nbsp;·&nbsp; hit rate: <b id="bp-rate">–</b> &nbsp;·&nbsp; dirty: <span class="hl" id="bp-dirty">0</span></div>
+    <div class="readout" id="bp-note" style="color:var(--faint)">› amber dot = dirty (changed in RAM, not yet on disk). The dashed ring is the clock hand.</div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Why a pool</h4><p>Working sets are small &amp; hot. Caching them turns most reads into RAM hits. The DB manages it itself (not just the OS) so it can pin pages, order flushes for the WAL, and tune eviction to its access patterns.</p></div>
+    <div class="card prob"><h4>The problem</h4><p>Memory is finite. You need to <b>predict</b> which page you'll need again. CLOCK / LRU approximate "least recently / soon useful" cheaply, in O(1).</p></div>
+    <div class="card alt"><h4>If you did it another way</h4><p><b>Just mmap the file</b> and let the OS page: simple, but you lose control of flush ordering (breaks WAL guarantees) and eviction tuning. <b>No cache:</b> every query hammers the disk.</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>Dirty pages must be flushed before their frame is reused, and only <b>after</b> their log record is durable (WAL ordering, next). More RAM = higher hit rate but real cost.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ WAL ============ -->
+<section id="wal"><div class="wrap">
+  <div class="sec-no">05 / DURABILITY</div>
+  <h2>Write-ahead logging</h2>
+  <p class="sub">Committing means "survives a crash" (the <b>D</b> in ACID). But flushing random data pages on every commit is slow. The trick: write the <b>change to a sequential log first</b>, fsync that, then update data pages lazily. Make a few changes, then pull the plug.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">wal_demo · accounts</span></div>
+    <div style="font-family:var(--mono);font-size:.7rem;color:var(--faint);margin-bottom:6px">WAL (sequential, fsync'd on commit):</div>
+    <div class="wal-track" id="wal-track"><span style="color:var(--faint);font-size:.72rem">empty log</span></div>
+    <div style="font-family:var(--mono);font-size:.7rem;color:var(--faint);margin:14px 0 6px">DATA PAGES in buffer pool (flushed lazily):</div>
+    <div class="datarow" id="wal-data"></div>
+    <div class="controls">
+      <button class="btn accent" id="wal-tx">✎ Commit a change</button>
+      <button class="btn danger" id="wal-crash">⚡ CRASH (wipe RAM)</button>
+      <button class="btn cyan" id="wal-recover">↻ Recover (replay log)</button>
+      <button class="btn" id="wal-reset">↺ Reset</button>
+    </div>
+    <div class="readout" id="wal-note" style="color:var(--faint)">› on commit, the log record is durable instantly; the data page may still be stale in RAM. Crash, then recover.</div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Why log-first</h4><p>The log is <b>append-only &amp; sequential</b> — the fastest possible disk write. One small fsync makes a commit durable, even though the actual data pages get written much later (or never, if evicted clean after a checkpoint).</p></div>
+    <div class="card prob"><h4>The problem</h4><p>A crash can hit between "user got COMMIT ok" and "data page reached disk." The log lets recovery <b>REDO</b> committed changes and <b>UNDO</b> uncommitted ones, restoring a consistent state.</p></div>
+    <div class="card alt"><h4>If you did it another way</h4><p><b>Force data pages on commit:</b> correct but turns every commit into scattered random I/O — brutally slow. <b>No log:</b> any crash mid-write corrupts the database.</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>You write the data twice (log + page) and must manage log growth via <b>checkpoints</b>. In return: fast, durable commits and crash recovery. This is WAL / ARIES, in essentially every serious DB.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ MVCC ============ -->
+<section id="mvcc"><div class="wrap">
+  <div class="sec-no">06 / CONCURRENCY</div>
+  <h2>MVCC — readers don't block writers</h2>
+  <p class="sub">If writers locked rows, a long report would freeze everyone. Instead, a write creates a <b>new version</b> of the row; each transaction sees a consistent <b>snapshot</b>. Step through a reader and a writer hitting the same row at once.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">mvcc · row id=7 · version chain</span></div>
+    <div style="margin:8px 0 14px">
+      <span class="txn t1" id="mvcc-t1">T1 reader · snapshot @ <b id="t1-snap">–</b></span>
+      <span class="txn t2" id="mvcc-t2">T2 writer · xid <b id="t2-xid">–</b></span>
+    </div>
+    <div class="ver-chain" id="mvcc-chain"><span style="color:var(--faint);font-size:.72rem">start the scenario →</span></div>
+    <div class="controls">
+      <button class="btn accent" id="mvcc-step">▶ Next step</button>
+      <button class="btn cyan" id="mvcc-vacuum">⇄ VACUUM (reclaim dead)</button>
+      <button class="btn" id="mvcc-reset">↺ Reset</button>
+    </div>
+    <div class="readout" id="mvcc-note" style="color:var(--faint)">› watch what T1 reads while T2 is updating the same row — neither waits.</div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Why versioning</h4><p>Each row version carries <code>xmin</code>/<code>xmax</code> (creating &amp; deleting transaction ids). A transaction sees a version only if it was committed before its snapshot. So <b>reads never wait on writes</b>, and vice versa.</p></div>
+    <div class="card prob"><h4>The problem</h4><p>Classic locking makes readers and writers block each other, killing concurrency for mixed read/write workloads. MVCC removes that contention for the common case.</p></div>
+    <div class="card alt"><h4>If you did it another way</h4><p><b>Two-phase locking only:</b> strong isolation but readers block writers (and vice versa). <b>No isolation:</b> dirty reads, lost updates, chaos.</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>Old versions pile up as <b>dead tuples</b> → table bloat → Postgres needs <code>VACUUM</code> (InnoDB: undo-log purge). And snapshot isolation still allows <b>write skew</b> unless you go SERIALIZABLE.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ JOINS ============ -->
+<section id="joins"><div class="wrap">
+  <div class="sec-no">07 / EXECUTION</div>
+  <h2>How a JOIN actually runs</h2>
+  <p class="sub">The optimizer picks a physical algorithm based on table sizes, indexes, and sort order. Watch each one execute and count the comparisons.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">join_executor · R ⋈ S on key</span></div>
+    <div class="controls">
+      <button class="btn accent" id="join-nl">▶ Nested loop</button>
+      <button class="btn cyan" id="join-hash">▶ Hash join</button>
+      <button class="btn" id="join-merge">▶ Merge join</button>
+      <button class="btn" id="join-reset">↺ Reset</button>
+    </div>
+    <div class="join-cols" style="margin:16px 0">
+      <div class="jcol"><h5 id="join-lh">TABLE R (outer)</h5><div id="join-left"></div></div>
+      <div class="jcol"><h5 id="join-rh">TABLE S (inner)</h5><div id="join-right"></div></div>
+    </div>
+    <div class="readout">algorithm: <b id="join-algo">–</b> &nbsp;·&nbsp; comparisons: <span class="hl" id="join-cmp">0</span> &nbsp;·&nbsp; matches: <b id="join-match">0</b></div>
+    <div class="readout" id="join-note" style="color:var(--faint)">› pick an algorithm to animate it row by row.</div>
+  </div>
+  <table class="cmp">
+    <tr><th>Algorithm</th><th>Cost</th><th>Best when</th><th>Needs</th></tr>
+    <tr><td>Nested loop</td><td class="mid">O(R × S), or O(R × log S) with index</td><td>small outer + indexed inner</td><td>index on inner join key</td></tr>
+    <tr><td>Hash join</td><td class="good">O(R + S)</td><td>large equi-joins, no useful index</td><td>memory for the hash table; <span class="bad">equality only</span></td></tr>
+    <tr><td>Merge join</td><td class="good">O(R + S)</td><td>inputs already sorted on the key</td><td>sorted inputs (index or prior sort)</td></tr>
+  </table>
+  <div class="note"><b>This is why indexes matter for joins:</b> an index on the inner key turns a quadratic nested loop into a cheap indexed probe — and lets merge join skip the sort.</div>
+</div></section>
+
+<!-- ============ B-TREE vs LSM ============ -->
+<section id="lsm"><div class="wrap">
+  <div class="sec-no">08 / THE BIG TRADEOFF</div>
+  <h2>B-tree vs LSM-tree</h2>
+  <p class="sub">"What if we did storage another way?" — the most important real alternative. B-trees update <b>in place</b> (read-optimized); LSM-trees <b>only append</b>, then compact in the background (write-optimized). This single choice defines Postgres/MySQL vs Cassandra/RocksDB.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">write_path · same 8 writes, two engines</span></div>
+    <div class="join-cols">
+      <div class="jcol"><h5>B-TREE · in-place</h5><div id="lsm-btree" style="font-family:var(--mono);font-size:.72rem;color:var(--mut)"></div></div>
+      <div class="jcol"><h5>LSM-TREE · append + compact</h5><div id="lsm-lsm" style="font-family:var(--mono);font-size:.72rem;color:var(--mut)"></div></div>
+    </div>
+    <div class="controls">
+      <button class="btn accent" id="lsm-write">✎ Write a key</button>
+      <button class="btn cyan" id="lsm-compact">⇄ LSM compaction</button>
+      <button class="btn" id="lsm-reset">↺ Reset</button>
+    </div>
+    <div class="readout">B-tree random page writes: <span class="hl" id="lsm-bw">0</span> &nbsp;·&nbsp; LSM sequential appends: <b id="lsm-lw">0</b> &nbsp;·&nbsp; LSM levels: <b id="lsm-lv">0</b></div>
+    <div class="readout" id="lsm-note" style="color:var(--faint)">› the B-tree scatters writes across the tree; the LSM just appends to a memtable, then flushes sorted runs.</div>
+  </div>
+  <table class="cmp">
+    <tr><th></th><th>B-tree (Postgres, InnoDB)</th><th>LSM-tree (RocksDB, Cassandra)</th></tr>
+    <tr><td>Write pattern</td><td class="mid">random, in-place</td><td class="good">sequential append</td></tr>
+    <tr><td>Write amplification</td><td class="mid">moderate (page rewrites, WAL)</td><td class="bad">higher (compaction rewrites)</td></tr>
+    <tr><td>Read amplification</td><td class="good">low (one tree)</td><td class="bad">checks memtable + several SSTables (bloom filters help)</td></tr>
+    <tr><td>Space</td><td class="mid">in-place, fragmentation</td><td class="good">compresses well; transient extra during compaction</td></tr>
+    <tr><td>Best for</td><td class="good">read-heavy, ranges, OLTP</td><td class="good">write-heavy ingest, time-series, logs</td></tr>
+  </table>
+  <div class="why">
+    <div class="card why-c"><h4>Why LSM exists</h4><p>SSDs &amp; disks love <b>sequential writes</b>. Turning random updates into appends + background merges yields huge write throughput for ingest-heavy systems.</p></div>
+    <div class="card trade"><h4>The core tradeoff</h4><p><b>Read vs write amplification.</b> B-trees pay on writes to keep reads cheap; LSMs pay on reads (and compaction) to keep writes cheap. Pick by workload — there is no free lunch, and saying so is the senior answer.</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="bigq">You can now answer the real question.</div>
+  <p>Not "what's a join" — but <b>"where does the data live, why that way, and what would it cost to do otherwise."</b> That framing — design → problem → alternative → tradeoff — is what an SDE3+ interviewer is listening for.</p>
+  <p style="margin-top:18px">Go deeper with the canonical sources: <a class="inl" href="https://www.db-book.com/" target="_blank">Silberschatz — Database System Concepts</a> · <a class="inl" href="https://15445.courses.cs.cmu.edu/" target="_blank">CMU 15-445 (free lectures &amp; animations)</a> · <a class="inl" href="https://use-the-index-luke.com/" target="_blank">Use The Index, Luke</a> · <i>Designing Data-Intensive Applications</i>, ch. 3.</p>
+  <p style="margin-top:18px;color:var(--faint)">▚ built as a companion to the SQL Mastery guide · every diagram here is hand-driven, no libraries.</p>
+</div></footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const SVGNS="http://www.w3.org/2000/svg";
+function svg(tag,attrs){const e=document.createElementNS(SVGNS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e;}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ========== 00 PIPELINE ========== */
+(function(){
+  const stages=[
+    {t:"SELECT",d:"You hand the engine declarative SQL — what you want, not how."},
+    {t:"PARSE",d:"Tokenize & validate syntax → an abstract syntax tree."},
+    {t:"OPTIMIZE",d:"Cost-based planner picks join order, indexes, scan types."},
+    {t:"EXECUTE",d:"The plan runs as operators pulling rows from the layer below."},
+    {t:"BUFFER POOL",d:"Pages requested from RAM cache — hit, or fetch from disk."},
+    {t:"DISK PAGES",d:"Fixed-size pages on the WAL-backed heap & index files."}
+  ];
+  const sv=$("pipe-svg"); let cur=-1;
+  const W=980,bw=140,gap=(W-bw*6)/7,y=44,h=58;
+  function draw(){
+    sv.innerHTML="";
+    stages.forEach((s,i)=>{
+      const x=gap+i*(bw+gap);
+      if(i<stages.length-1){const ax=x+bw, ax2=ax+gap;
+        sv.appendChild(svg("line",{x1:ax,y1:y+h/2,x2:ax2,y2:y+h/2,class:"edge"+(i<cur?" path":"")}));
+        const tri=svg("path",{d:`M${ax2-7},${y+h/2-5} L${ax2},${y+h/2} L${ax2-7},${y+h/2+5} Z`,fill:i<cur?"var(--amber)":"var(--line2)"});sv.appendChild(tri);}
+      const r=svg("rect",{x,y,width:bw,height:h,rx:10,class:"node-rect"+(i===cur?" path":i<cur?" flash":"")});
+      sv.appendChild(r);
+      const t=svg("text",{x:x+bw/2,y:y+h/2+4,"text-anchor":"middle",class:"node-txt",style:"font-weight:700;fill:"+(i===cur?"var(--amber)":i<cur?"var(--green)":"var(--mut)")});
+      t.textContent=s.t;sv.appendChild(t);
+      const n=svg("text",{x:x+bw/2,y:y-10,"text-anchor":"middle",class:"node-txt",style:"font-size:9px;fill:var(--faint)"});
+      n.textContent="0"+(i+1);sv.appendChild(n);
+    });
+  }
+  $("pipe-step").onclick=()=>{cur=Math.min(cur+1,stages.length-1);draw();
+    $("pipe-note").innerHTML=`Stage: <b>${stages[cur].t}</b> — ${stages[cur].d}`;};
+  $("pipe-reset").onclick=()=>{cur=-1;draw();$("pipe-note").innerHTML="Stage: <b>idle</b> — press advance.";};
+  draw();
+})();
+
+/* ========== 01 SLOTTED PAGE ========== */
+(function(){
+  const box=$("pagebox"); const GAP=6, HEADERW=46;
+  let recs=[]; // {alive, w, off, hue}
+  let nextHue=38;
+  function geom(){const W=box.clientWidth;return {L:HEADERW+8, R:W-8};}
+  function highWater(){const {L}=geom();let hw=L;recs.forEach(r=>{if(r.alive&&r.off+r.w>hw)hw=r.off+r.w;});return hw;}
+  function render(){
+    const {L,R}=geom();
+    box.innerHTML="";
+    const hd=document.createElement("div");hd.className="pg-layer pg-header";
+    hd.innerHTML="<span>HEADER</span>";box.appendChild(hd);
+    // slot directory (top) — one slot per record incl. dead tombstones
+    recs.forEach((r,i)=>{
+      const s=document.createElement("div");s.className="slot"+(r.alive?"":" dead");
+      s.style.left=(L+i*38)+"px";s.style.width="34px";
+      s.textContent="#"+i;box.appendChild(s);
+    });
+    // free contiguous block
+    const hw=highWater();
+    const fs=document.createElement("div");fs.className="pg-layer freespace";
+    fs.style.left=hw+"px";fs.style.width=Math.max(0,R-hw)+"px";
+    fs.textContent=(R-hw>60)?"free space":"";box.appendChild(fs);
+    // holes (gaps between alive tuples) — dashed
+    const alive=recs.map((r,i)=>({...r,i})).filter(r=>r.alive).sort((a,b)=>a.off-b.off);
+    let cursor=L;
+    alive.forEach(r=>{
+      if(r.off-cursor>4){const hole=document.createElement("div");hole.className="pg-layer freespace";
+        hole.style.left=cursor+"px";hole.style.width=(r.off-cursor)+"px";hole.style.borderColor="#5a3a3a";
+        hole.style.bottom="8px";hole.style.height="64px";hole.textContent="hole";hole.style.color="var(--red)";box.appendChild(hole);}
+      cursor=r.off+r.w;
+    });
+    // tuples
+    recs.forEach((r,i)=>{ if(!r.alive)return;
+      const t=document.createElement("div");t.className="tuple";
+      t.style.left=r.off+"px";t.style.width=r.w+"px";
+      t.style.background=`hsl(${r.hue} 90% 60%)`;
+      t.innerHTML=`row #${i}<small>${Math.round(r.w*1.6)}B</small>`;box.appendChild(t);
+    });
+    // metrics
+    const live=recs.filter(r=>r.alive).length;
+    const dead=recs.filter(r=>!r.alive).length;
+    const used=alive.reduce((s,r)=>s+r.w,0);
+    const span=(R-L);
+    const frag = (highWater()-L) - used;
+    const fragHoles=(()=>{let c=0,cur=L;alive.forEach(r=>{if(r.off-cur>4)c++;cur=r.off+r.w;});return c;})();
+    $("pg-live").textContent=live;$("pg-dead").textContent=dead;
+    $("pg-free").textContent=Math.round((R-highWater())/span*100)+"%";
+    $("pg-frag").textContent=fragHoles+(frag>4?" ("+Math.round(frag*1.6)+"B)":"");
+  }
+  function log(m,c){$("pg-log").innerHTML="› "+m;$("pg-log").style.color=c||"var(--faint)";}
+  function insert(){
+    const {R}=geom();const w=56+Math.floor(Math.random()*48);
+    const hw=highWater();
+    if(hw+GAP+w>R){log("page full — not enough contiguous space. Compact to reclaim holes.","var(--red)");return;}
+    // reuse a dead slot if present (slot # stable), else append a new slot
+    let idx=recs.findIndex(r=>!r.alive);
+    const rec={alive:true,w,off:hw+ (recs.some(r=>r.alive)?GAP:0),hue:nextHue};
+    nextHue=(nextHue+47)%360;
+    if(idx>=0){recs[idx]=rec;log("reused dead slot #"+idx+" — slot numbers are recycled.","var(--cyan)");}
+    else{idx=recs.length;recs.push(rec);log("inserted into new slot #"+idx+" at the high-water mark.");}
+    render();
+  }
+  function del(){
+    const aliveIdx=recs.map((r,i)=>r.alive?i:-1).filter(i=>i>=0);
+    if(!aliveIdx.length){log("nothing to delete.");return;}
+    const i=aliveIdx[Math.floor(Math.random()*aliveIdx.length)];
+    recs[i].alive=false;
+    log("deleted row #"+i+" → slot #"+i+" tombstoned, tuple bytes become a HOLE (id stays reserved).","var(--red)");
+    render();
+  }
+  function compact(){
+    const {L}=geom();let cur=L;let moved=0;
+    recs.forEach(r=>{if(r.alive){if(r.off!==cur)moved++;r.off=cur;cur+=r.w+GAP;}});
+    log("COMPACTED: "+moved+" tuples slid left, slot offsets rewritten — slot #s unchanged, indexes still valid.","var(--green)");
+    render();
+  }
+  $("pg-insert").onclick=insert;$("pg-delete").onclick=del;
+  $("pg-compact").onclick=compact;
+  $("pg-reset").onclick=()=>{recs=[];nextHue=38;log("page cleared.");render();};
+  window.addEventListener("resize",render);
+  insert();insert();insert();
+})();
+
+/* ========== 02 ROW vs COLUMN ========== */
+(function(){
+  const cols=["id","name","dept","salary"];
+  const rows=[["1","Ada","Eng","95k"],["2","Lin","Eng","88k"],["3","Sue","Ops","72k"],
+              ["4","Tom","Eng","91k"],["5","Rae","Ops","80k"],["6","Jo","Sci","99k"]];
+  let mode="row"; const grid=$("store-grid");
+  function render(){
+    grid.innerHTML="";
+    const g=document.createElement("div");g.className="tbl-grid";
+    g.style.gridTemplateColumns=`repeat(${cols.length},auto)`;
+    cols.forEach(c=>{const h=document.createElement("div");h.className="cell head";h.textContent=c;
+      if(mode==="col"&&c==="salary")h.style.color="var(--amber)";g.appendChild(h);});
+    rows.forEach((r,ri)=>r.forEach((v,ci)=>{
+      const c=document.createElement("div");c.className="cell";c.dataset.r=ri;c.dataset.c=ci;c.textContent=v;
+      // page-band tint
+      if(mode==="row"){ c.style.background= ri%2? "var(--panel2)":"rgba(58,215,255,.05)";}
+      else { c.style.background= ci%2? "var(--panel2)":"rgba(58,215,255,.05)";}
+      g.appendChild(c);
+    }));
+    grid.appendChild(g);
+    $("store-io").textContent="0";$("store-useful").textContent="0%";
+  }
+  async function run(){
+    render();const cells=[...grid.querySelectorAll(".cell:not(.head)")];
+    const salaryCol=cols.indexOf("salary");
+    if(mode==="row"){
+      $("store-note").innerHTML="› ROW-STORE: whole rows are contiguous, so to read one column the engine reads <b>every</b> column off disk.";
+      for(let ri=0;ri<rows.length;ri++){
+        cells.filter(c=>+c.dataset.r===ri).forEach(c=>{c.classList.add(+c.dataset.c===salaryCol?"read":"scan");});
+        await wait(180);
+      }
+      $("store-io").textContent=rows.length+" rows (all 4 cols)";
+      $("store-useful").textContent="25%";
+      $("store-note").innerHTML="› ROW-STORE read all 24 cells to use 6. <b>75% wasted I/O</b> for a single-column aggregate — but unbeatable for <code>SELECT * WHERE id=4</code>.";
+    } else {
+      $("store-note").innerHTML="› COLUMN-STORE: the salary column is stored contiguously, so the engine reads <b>only</b> that column.";
+      for(let ri=0;ri<rows.length;ri++){
+        cells.filter(c=>+c.dataset.r===ri).forEach(c=>{c.classList.add(+c.dataset.c===salaryCol?"read":"skip");});
+        await wait(120);
+      }
+      $("store-io").textContent="1 column block";
+      $("store-useful").textContent="100%";
+      $("store-note").innerHTML="› COLUMN-STORE read only the 6 salary values. <b>100% useful</b>, and same-type data <b>compresses</b> hard — the warehouse win.";
+    }
+  }
+  $("store-toggle").onclick=()=>{mode=mode==="row"?"col":"row";
+    $("store-toggle").textContent="layout: "+(mode==="row"?"ROW-STORE":"COLUMN-STORE");render();
+    $("store-note").innerHTML="› switched to "+(mode==="row"?"row":"column")+"-store. Run the query to see the I/O.";};
+  $("store-run").onclick=run;$("store-reset").onclick=render;
+  render();
+})();
+
+/* ========== 03 B+TREE ========== */
+(function(){
+  const MAX=3; // max keys per node
+  let root={leaf:true,keys:[],children:[],next:null};
+  let seq=1; const sv=$("btree-svg");
+  function splitLeaf(n){
+    const mid=Math.ceil(n.keys.length/2);
+    const right={leaf:true,keys:n.keys.slice(mid),children:[],next:n.next};
+    n.keys=n.keys.slice(0,mid);n.next=right;
+    return {key:right.keys[0],right};
+  }
+  function splitInternal(n){
+    const midIdx=Math.floor(n.keys.length/2);
+    const upKey=n.keys[midIdx];
+    const right={leaf:false,keys:n.keys.slice(midIdx+1),children:n.children.slice(midIdx+1)};
+    n.keys=n.keys.slice(0,midIdx);n.children=n.children.slice(0,midIdx+1);
+    return {key:upKey,right};
+  }
+  function insertRec(n,key){
+    if(n.leaf){
+      if(n.keys.includes(key))return null;
+      let i=0;while(i<n.keys.length&&n.keys[i]<key)i++;
+      n.keys.splice(i,0,key);
+      return n.keys.length>MAX?splitLeaf(n):null;
+    }
+    let i=0;while(i<n.keys.length&&key>=n.keys[i])i++;
+    const promo=insertRec(n.children[i],key);
+    if(!promo)return null;
+    n.keys.splice(i,0,promo.key);n.children.splice(i+1,0,promo.right);
+    return n.keys.length>MAX?splitInternal(n):null;
+  }
+  function insert(key){
+    const promo=insertRec(root,key);
+    if(promo){root={leaf:false,keys:[promo.key],children:[root,promo.right]};}
+  }
+  function height(n){return n.leaf?1:1+height(n.children[0]);}
+  function count(n){return n.leaf?n.keys.length:n.children.reduce((s,c)=>s+count(c),0);}
+  // layout
+  function layout(){
+    let leafX=0;const LW=92;const positions=[];
+    (function assign(n,depth){n._d=depth;
+      if(n.leaf){n._x=leafX*LW+LW/2;leafX++;}
+      else{n.children.forEach(c=>assign(c,depth+1));n._x=(n.children[0]._x+n.children[n.children.length-1]._x)/2;}
+    })(root,0);
+    const totalW=Math.max(leafX*LW,200);return {totalW};
+  }
+  function nodeW(n){return Math.max(46,n.keys.length*24+16);}
+  function render(pathSet,foundLeaf){
+    const {totalW}=layout();const scale=Math.min(1,(960)/totalW);const offX=(980-totalW*scale)/2;
+    sv.innerHTML="";
+    const H=Math.max(160,(height(root))*92+60);sv.setAttribute("viewBox",`0 0 980 ${H}`);
+    // edges + leaf links
+    const leaves=[];
+    (function walk(n){
+      const x=offX+n._x*scale, y=40+n._d*92;
+      if(n.leaf)leaves.push({n,x,y});
+      if(!n.leaf)n.children.forEach(c=>{
+        const cx=offX+c._x*scale, cy=40+(c._d)*92;
+        const onPath=pathSet&&pathSet.has(n)&&pathSet.has(c);
+        sv.appendChild(svg("line",{x1:x,y1:y+22,x2:cx,y2:cy,class:"edge"+(onPath?" path":"")}));
+        walk(c);
+      });
+    })(root);
+    // leaf links
+    for(let i=0;i<leaves.length-1;i++){
+      const a=leaves[i],b=leaves[i+1];
+      sv.appendChild(svg("path",{d:`M${a.x+nodeW(a.n)/2*scale+2},${a.y+11} L${b.x-nodeW(b.n)/2*scale-2},${b.y+11}`,class:"leaf-link"}));
+    }
+    // nodes
+    (function walk(n){
+      const x=offX+n._x*scale, y=40+n._d*92, w=nodeW(n)*Math.max(scale,.7);
+      const cls="node-rect"+(n.leaf?" leaf":"")+(pathSet&&pathSet.has(n)?" path":"")+(n===foundLeaf?" flash":"");
+      sv.appendChild(svg("rect",{x:x-w/2,y:y,width:w,height:22,rx:5,class:cls}));
+      const t=svg("text",{x:x,y:y+15,"text-anchor":"middle",class:"node-txt"});
+      t.textContent=n.keys.join(" | ");sv.appendChild(t);
+      if(!n.leaf)n.children.forEach(walk);
+    })(root);
+    $("bt-count").textContent=count(root);$("bt-height").textContent=height(root);
+  }
+  async function search(key){
+    const path=[];let n=root;
+    while(true){path.push(n);if(n.leaf)break;
+      let i=0;while(i<n.keys.length&&key>=n.keys[i])i++;n=n.children[i];}
+    // animate
+    for(let i=0;i<path.length;i++){
+      render(new Set(path.slice(0,i+1)));await wait(420);
+    }
+    const leaf=path[path.length-1];const found=leaf.keys.includes(key);
+    render(new Set(path),found?leaf:null);
+    $("bt-reads").textContent=path.length+" (= tree height)";
+    $("bt-note").innerHTML=`› searched <b>${key}</b>: walked ${path.length} node(s) = ${path.length} disk read(s). `+
+      (found?`<span style="color:var(--green)">found in leaf.</span>`:`<span style="color:var(--red)">not present.</span>`)+
+      ` A billion keys would still be ~3–4 reads.`;
+  }
+  function allKeys(){const out=[];(function w(n){if(n.leaf)out.push(...n.keys);else n.children.forEach(w);})(root);return out;}
+  $("bt-insert").onclick=()=>{let k;let g=0;do{k=1+Math.floor(Math.random()*99);g++;}while(allKeys().includes(k)&&g<200);
+    if(count(root)>=18){$("bt-note").innerHTML="› demo capped at 18 keys — reset to continue.";return;}
+    insert(k);render();$("bt-note").innerHTML=`› inserted <b>${k}</b>. `+(allKeys().length>3?"watch how rarely the height grows.":"");};
+  $("bt-search").onclick=()=>{const ks=allKeys();if(!ks.length){$("bt-note").innerHTML="› insert some keys first.";return;}
+    const hit=Math.random()<.7;const key=hit?ks[Math.floor(Math.random()*ks.length)]:(1+Math.floor(Math.random()*99));
+    search(key);};
+  $("bt-seq").onclick=()=>{if(count(root)>=18){$("bt-note").innerHTML="› capped — reset first.";return;}
+    insert(seq);$("bt-note").innerHTML=`› inserted sequential <b>${seq}</b> — sequential inserts keep splitting the rightmost leaf.`;seq++;render();};
+  $("bt-reset").onclick=()=>{root={leaf:true,keys:[],children:[],next:null};seq=1;render();$("bt-note").innerHTML="› cleared.";$("bt-reads").textContent="–";};
+  [10,20,30,40,5,15,25,35,45].forEach(insert);render();
+})();
+
+/* ========== 04 BUFFER POOL ========== */
+(function(){
+  const NP=10, NF=4;
+  let frames=Array.from({length:NF},()=>({pid:null,ref:0,dirty:false}));
+  let hand=0, hits=0, miss=0;
+  const diskEl=$("bp-disk"), memEl=$("bp-mem");
+  function renderDisk(flash){
+    diskEl.innerHTML="";
+    for(let i=0;i<NP;i++){const d=document.createElement("div");d.className="pg";
+      if(frames.some(f=>f.pid===i))d.classList.add("cached");
+      if(flash===i)d.classList.add("hit");
+      d.textContent="P"+i;diskEl.appendChild(d);}
+  }
+  function renderMem(state){
+    memEl.innerHTML="";
+    frames.forEach((f,i)=>{const d=document.createElement("div");d.className="pg";
+      if(f.pid!==null)d.classList.add("cached");
+      if(f.dirty)d.classList.add("dirty");
+      if(i===hand)d.classList.add("clockhand");
+      if(state&&state.i===i)d.classList.add(state.cls);
+      d.textContent=f.pid===null?"–":("P"+f.pid)+(f.ref?"·":"");
+      memEl.appendChild(d);}
+    );
+    const tot=hits+miss;
+    $("bp-hits").textContent=hits;$("bp-miss").textContent=miss;
+    $("bp-rate").textContent=tot?Math.round(hits/tot*100)+"%":"–";
+    $("bp-dirty").textContent=frames.filter(f=>f.dirty).length;
+  }
+  function access(pid,write){
+    const fi=frames.findIndex(f=>f.pid===pid);
+    if(fi>=0){hits++;frames[fi].ref=1;if(write)frames[fi].dirty=true;
+      renderDisk(pid);renderMem({i:fi,cls:"hit"});
+      $("bp-note").innerHTML=`› <span style="color:var(--green)">HIT</span> — P${pid} already in frame ${fi}.`+(write?" marked dirty.":"");return;}
+    miss++;
+    // find empty
+    let slot=frames.findIndex(f=>f.pid===null);
+    let evicted=null;
+    if(slot<0){ // CLOCK
+      while(frames[hand].ref===1){frames[hand].ref=0;hand=(hand+1)%NF;}
+      slot=hand;evicted=frames[slot];hand=(hand+1)%NF;
+    }
+    let msg=`› <span style="color:var(--red)">MISS</span> — fetch P${pid} from disk`;
+    if(evicted&&evicted.pid!==null){
+      if(evicted.dirty)msg+=`, evict dirty P${evicted.pid} (must <b>flush first</b>)`;
+      else msg+=`, evict clean P${evicted.pid}`;
+    }
+    frames[slot]={pid,ref:1,dirty:!!write};
+    renderDisk(pid);renderMem({i:slot,cls:"miss"});
+    $("bp-note").innerHTML=msg+(write?", written dirty.":".");
+  }
+  $("bp-read").onclick=()=>access(Math.floor(Math.random()*NP),false);
+  $("bp-readhot").onclick=()=>access(Math.random()<.5?1:2,false);
+  $("bp-write").onclick=()=>access(Math.floor(Math.random()*NP),true);
+  $("bp-flush").onclick=()=>{frames.forEach(f=>f.dirty=false);renderMem();
+    $("bp-note").innerHTML="› flushed all dirty pages to disk (only safe after their WAL records are durable).";};
+  $("bp-reset").onclick=()=>{frames=Array.from({length:NF},()=>({pid:null,ref:0,dirty:false}));hand=0;hits=0;miss=0;renderDisk();renderMem();$("bp-note").innerHTML="› reset.";};
+  renderDisk();renderMem();
+})();
+
+/* ========== 05 WAL ========== */
+(function(){
+  let disk={A:100,B:100}, ram={A:100,B:100}, log=[], txn=0;
+  const trackEl=$("wal-track"), dataEl=$("wal-data");
+  function renderLog(){
+    if(!log.length){trackEl.innerHTML='<span style="color:var(--faint);font-size:.72rem">empty log</span>';return;}
+    trackEl.innerHTML="";log.forEach(r=>{const e=document.createElement("span");e.className="logrec";
+      e.textContent=`T${r.t}: A−${r.d}, B+${r.d}`;trackEl.appendChild(e);});
+  }
+  function renderData(state){
+    dataEl.innerHTML="";
+    for(const k of ["A","B"]){const c=document.createElement("div");c.className="dcell"+(state&&state[k]?(" "+state[k]):"");
+      c.textContent=`acct ${k} = $${ram[k]}`;dataEl.appendChild(c);}
+    const ds=document.createElement("div");ds.className="dcell";ds.style.opacity=".6";
+    ds.textContent=`(on disk: A=$${disk.A}, B=$${disk.B})`;dataEl.appendChild(ds);
+  }
+  $("wal-tx").onclick=()=>{txn++;const d=10;
+    log.push({t:txn,d});           // 1. log record durable (fsync) FIRST
+    ram.A-=d;ram.B+=d;             // 2. update data page in RAM (lazy flush later)
+    renderLog();renderData({A:"fresh",B:"fresh"});
+    $("wal-note").innerHTML=`› T${txn} committed: log record fsync'd (durable now), data page updated in RAM only — <b>not yet flushed to disk</b>.`;};
+  $("wal-crash").onclick=()=>{ram={...disk};   // buffer pool wiped, disk has old values
+    renderData({A:"lost",B:"lost"});
+    $("wal-note").innerHTML=`› ⚡ CRASH — RAM (buffer pool) gone. Disk still shows old values. But the <b>log survived</b>. Hit Recover.`;};
+  $("wal-recover").onclick=()=>{ram={...disk};log.forEach(r=>{ram.A-=r.d;ram.B+=r.d;}); // REDO from log
+    disk={...ram};renderData({A:"fresh",B:"fresh"});
+    $("wal-note").innerHTML=`› ↻ RECOVERY replayed ${log.length} log record(s) — every committed change restored. This is REDO. Durability held.`;};
+  $("wal-reset").onclick=()=>{disk={A:100,B:100};ram={A:100,B:100};log=[];txn=0;renderLog();renderData();$("wal-note").innerHTML="› reset.";};
+  renderLog();renderData();
+})();
+
+/* ========== 06 MVCC ========== */
+(function(){
+  let step=0;
+  const chainEl=$("mvcc-chain"),noteEl=$("mvcc-note");
+  // version chain state
+  function S(){return [
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:"∞",cls:"live"}],t1:"–",t2:"–"}),
+      note:"› initial state: row v1 = $100, created by xid 10, committed long ago. No active txns."},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:"∞",cls:"live"}],t1:"20",t2:"–"}),
+      note:"› T1 (reader) begins, takes snapshot @ xid 20. It will only see versions committed before 20."},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:"∞",cls:"live"}],t1:"20",t2:"–",read:"$100"}),
+      note:"› T1 reads row 7 → sees v1 = $100. ✓"},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:21,cls:"live"},{v:"$150",xmin:21,xmax:"∞",cls:"live"}],t1:"20",t2:"21"}),
+      note:"› T2 (writer, xid 21) UPDATEs to $150 → creates v2; v1's xmax set to 21. v2 is UNCOMMITTED. T2 took NO lock that blocks T1."},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:21,cls:"live"},{v:"$150",xmin:21,xmax:"∞",cls:"live"}],t1:"20",t2:"21",read:"$100"}),
+      note:"› T1 reads again → STILL $100. v2 was made by xid 21, which is invisible to snapshot 20. Reader never blocked on the writer. ✓"},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:21,cls:"dead"},{v:"$150",xmin:21,xmax:"∞",cls:"live"}],t1:"20",t2:"committed"}),
+      note:"› T2 COMMITS. v2 is now the live version for any NEW snapshot. v1 is becoming dead."},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:21,cls:"dead"},{v:"$150",xmin:21,xmax:"∞",cls:"live"}],t1:"20",t2:"committed",read:"$100"}),
+      note:"› T1 reads a THIRD time → still $100. Within its snapshot the value is stable (repeatable read). New txns would see $150."},
+    {state:()=>({vers:[{v:"$100",xmin:10,xmax:21,cls:"dead"},{v:"$150",xmin:21,xmax:"∞",cls:"live"}],t1:"ended",t2:"committed"}),
+      note:"› T1 ends. v1 is now a DEAD TUPLE no live snapshot needs — pure bloat until VACUUM reclaims it."}
+  ];}
+  function render(){
+    const sc=S()[step].state();
+    chainEl.innerHTML="";
+    sc.vers.forEach((v,i)=>{
+      if(i>0){const a=document.createElement("span");a.className="ver-arrow";a.textContent="→";chainEl.appendChild(a);}
+      const e=document.createElement("div");e.className="ver "+v.cls;
+      e.innerHTML=`${v.v}<small>xmin ${v.xmin} · xmax ${v.xmax}</small>`;chainEl.appendChild(e);
+    });
+    if(sc.read){const r=document.createElement("span");r.style.cssText="margin-left:14px;color:var(--cyan);font-family:var(--mono);font-size:.72rem";
+      r.innerHTML="T1 reads → <b>"+sc.read+"</b>";chainEl.appendChild(r);}
+    $("t1-snap").textContent=sc.t1;$("t2-xid").textContent=sc.t2;
+    noteEl.innerHTML=S()[step].note;
+  }
+  $("mvcc-step").onclick=()=>{step=(step+1)%S().length;render();};
+  $("mvcc-vacuum").onclick=()=>{const sc=S()[step].state();
+    chainEl.innerHTML="";const live=sc.vers.filter(v=>v.cls!=="dead");
+    live.forEach((v,i)=>{if(i>0){const a=document.createElement("span");a.className="ver-arrow";a.textContent="→";chainEl.appendChild(a);}
+      const e=document.createElement("div");e.className="ver live";e.innerHTML=`${v.v}<small>xmin ${v.xmin} · xmax ${v.xmax}</small>`;chainEl.appendChild(e);});
+    noteEl.innerHTML="› ⇄ VACUUM removed dead tuple(s); space reclaimed. (InnoDB does this via the undo-log purge thread.)";};
+  $("mvcc-reset").onclick=()=>{step=0;render();};
+  render();
+})();
+
+/* ========== 07 JOINS ========== */
+(function(){
+  const R=[{k:1},{k:3},{k:5},{k:7}];
+  const S=[{k:3},{k:5},{k:5},{k:8},{k:1}];
+  const leftEl=$("join-left"),rightEl=$("join-right");
+  let busy=false;
+  function paint(rState={},sState={}){
+    leftEl.innerHTML="";R.forEach((r,i)=>{const e=document.createElement("div");
+      e.className="jrow"+(rState[i]?(" "+rState[i]):"");e.textContent="k="+r.k;e.id="L"+i;leftEl.appendChild(e);});
+    rightEl.innerHTML="";S.forEach((s,i)=>{const e=document.createElement("div");
+      e.className="jrow"+(sState[i]?(" "+sState[i]):"");e.textContent="k="+s.k;e.id="R"+i;rightEl.appendChild(e);});
+  }
+  function reset(){paint();$("join-algo").textContent="–";$("join-cmp").textContent="0";$("join-match").textContent="0";
+    $("join-lh").textContent="TABLE R (outer)";$("join-rh").textContent="TABLE S (inner)";
+    $("join-note").innerHTML="› pick an algorithm to animate it row by row.";}
+  async function nested(){if(busy)return;busy=true;reset();$("join-algo").textContent="nested loop";
+    let cmp=0,m=0;
+    for(let i=0;i<R.length;i++){
+      for(let j=0;j<S.length;j++){
+        cmp++;const match=R[i].k===S[j].k;if(match)m++;
+        paint({[i]:"active"},{[j]:match?"match":"probe"});
+        $("join-cmp").textContent=cmp;$("join-match").textContent=m;await wait(170);
+      }
+    }
+    $("join-note").innerHTML=`› nested loop: every R row scanned every S row → <b>${cmp}</b> comparisons (R×S). With an index on S.k it'd be R×log S instead.`;busy=false;}
+  async function hash(){if(busy)return;busy=true;reset();$("join-algo").textContent="hash join";
+    $("join-rh").textContent="TABLE S → BUILD hash table";let cmp=0,m=0;
+    for(let j=0;j<S.length;j++){cmp++;paint({}, {[j]:"active"});$("join-cmp").textContent=cmp;await wait(150);}
+    $("join-rh").textContent="TABLE S (hashed)";$("join-lh").textContent="TABLE R → PROBE";
+    const table={};S.forEach((s,j)=>{(table[s.k]=table[s.k]||[]).push(j);});
+    for(let i=0;i<R.length;i++){cmp++;const hits=table[R[i].k]||[];const sState={};hits.forEach(j=>sState[j]="match");
+      if(hits.length)m+=hits.length;paint({[i]:hits.length?"match":"active"},sState);
+      $("join-cmp").textContent=cmp;$("join-match").textContent=m;await wait(280);}
+    $("join-note").innerHTML=`› hash join: build hash on S, then O(1) probe per R row → ~<b>${cmp}</b> ops total (R+S), no nested scan. Equality only.`;busy=false;}
+  async function merge(){if(busy)return;busy=true;reset();$("join-algo").textContent="merge join";
+    $("join-lh").textContent="R (sorted)";$("join-rh").textContent="S (sorted)";
+    const rs=[...R].sort((a,b)=>a.k-b.k), ss=[...S].sort((a,b)=>a.k-b.k);
+    // re-render sorted
+    leftEl.innerHTML="";rs.forEach((r,i)=>{const e=document.createElement("div");e.className="jrow";e.textContent="k="+r.k;e.id="L"+i;leftEl.appendChild(e);});
+    rightEl.innerHTML="";ss.forEach((s,i)=>{const e=document.createElement("div");e.className="jrow";e.textContent="k="+s.k;e.id="R"+i;rightEl.appendChild(e);});
+    let i=0,j=0,cmp=0,m=0;
+    while(i<rs.length&&j<ss.length){cmp++;
+      [...leftEl.children].forEach((c,x)=>c.className="jrow"+(x===i?" active":""));
+      [...rightEl.children].forEach((c,x)=>c.className="jrow"+(x===j?" probe":""));
+      await wait(260);
+      if(rs[i].k===ss[j].k){m++;leftEl.children[i].className="jrow match";rightEl.children[j].className="jrow match";await wait(200);j++;}
+      else if(rs[i].k<ss[j].k)i++;else j++;
+      $("join-cmp").textContent=cmp;$("join-match").textContent=m;
+    }
+    $("join-note").innerHTML=`› merge join: two pointers sweep both <b>sorted</b> inputs once → ${cmp} steps (R+S). Free if an index already supplies the order.`;busy=false;}
+  $("join-nl").onclick=nested;$("join-hash").onclick=hash;$("join-merge").onclick=merge;$("join-reset").onclick=reset;
+  reset();
+})();
+
+/* ========== 08 B-TREE vs LSM ========== */
+(function(){
+  let btree=[]; // sorted, in-place
+  let memtable=[], sstables=[]; // lsm
+  let bw=0, lw=0; const FLUSH=4;
+  const bEl=$("lsm-btree"), lEl=$("lsm-lsm");
+  function render(){
+    bEl.innerHTML=`<div style="margin-bottom:6px;color:var(--faint)">sorted tree (rewritten in place):</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${btree.map(k=>`<span style="padding:5px 9px;border:1px solid var(--line2);border-radius:6px;background:var(--panel2)">${k}</span>`).join("")||"<i style='color:var(--faint)'>empty</i>"}</div>`;
+    let html=`<div style="margin-bottom:6px;color:var(--faint)">memtable (RAM, append):</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${memtable.map(k=>`<span style="padding:5px 9px;border:1px solid var(--amber-dim);border-radius:6px;background:rgba(255,176,0,.1);color:var(--amber)">${k}</span>`).join("")||"<i style='color:var(--faint)'>empty</i>"}</div>`;
+    html+=`<div style="margin-bottom:6px;color:var(--faint)">SSTables on disk (immutable sorted runs):</div>`;
+    sstables.forEach((t,i)=>{html+=`<div style="margin-bottom:4px"><span style="color:var(--cyan)">L${i}:</span> ${t.map(k=>`<span style="padding:3px 7px;border:1px solid var(--cyan-dim);border-radius:5px;background:rgba(58,215,255,.08);margin:0 2px">${k}</span>`).join("")}</div>`;});
+    if(!sstables.length)html+=`<i style='color:var(--faint)'>none yet</i>`;
+    lEl.innerHTML=html;
+    $("lsm-bw").textContent=bw;$("lsm-lw").textContent=lw;$("lsm-lv").textContent=sstables.length;
+  }
+  $("lsm-write").onclick=()=>{const k=1+Math.floor(Math.random()*99);
+    // b-tree: insert sorted in place = a random page write
+    if(!btree.includes(k)){let i=0;while(i<btree.length&&btree[i]<k)i++;btree.splice(i,0,k);}bw++;
+    // lsm: append to memtable
+    memtable.push(k);lw++;
+    $("lsm-note").innerHTML=`› wrote ${k}: B-tree did a <b>random in-place</b> page write; LSM just <b>appended</b> to the memtable (sequential).`;
+    if(memtable.length>=FLUSH){const run=[...memtable].sort((a,b)=>a-b);sstables.push(run);memtable=[];
+      $("lsm-note").innerHTML=`› memtable full → flushed as a new sorted SSTable (one big sequential write). B-tree has been scattering writes the whole time.`;}
+    render();};
+  $("lsm-compact").onclick=()=>{if(sstables.length<2){$("lsm-note").innerHTML="› need ≥2 SSTables to compact.";return;}
+    const merged=[...new Set(sstables.flat())].sort((a,b)=>a-b);sstables=[merged];
+    $("lsm-note").innerHTML="› compaction merged all runs into one sorted file — reclaims space & speeds reads, but rewrites data (write amplification).";render();};
+  $("lsm-reset").onclick=()=>{btree=[];memtable=[];sstables=[];bw=0;lw=0;render();$("lsm-note").innerHTML="› reset.";};
+  render();
+})();
+
+/* ========== GLOSSARY ========== */
+(function(){
+  const G=[
+  // ---- SQL language basics ----
+  {t:"Table",c:"sql",d:"A named grid of data: columns define fields, rows hold records.",l:"a single sheet in a spreadsheet.",e:"employees(id, name, salary)"},
+  {t:"Row / Tuple",c:"sql",d:"One record in a table — one set of values across all columns.",l:"one line in a spreadsheet.",e:"(7, 'Ada', 95000)"},
+  {t:"Column / Field",c:"sql",d:"One attribute every row has, with a fixed data type.",l:"one column header in a sheet, like 'salary'.",e:"salary NUMERIC(12,2)"},
+  {t:"Primary Key (PK)",c:"sql",d:"The column(s) that uniquely identify each row. Never null, one per table.",l:"a person's ID number — no two share it.",e:"id BIGINT PRIMARY KEY"},
+  {t:"Foreign Key (FK)",c:"sql",d:"A column that points to a primary key in another table, enforcing valid links.",l:"writing a friend's phone number — it must be a real number that exists.",e:"dept_id REFERENCES departments(id)"},
+  {t:"NULL",c:"sql",d:"'Unknown / no value' — NOT zero and NOT empty text. Comparisons with it give 'unknown'.",l:"a blank box on a form you didn't fill in.",e:"WHERE bonus IS NULL  -- not  = NULL"},
+  {t:"JOIN",c:"sql",d:"Combines rows from two tables by matching a condition.",l:"matching a list of orders to the customers who placed them.",e:"FROM orders o JOIN customers c ON o.cust_id=c.id"},
+  {t:"INNER vs OUTER JOIN",c:"sql",d:"INNER keeps only matched rows; LEFT/OUTER also keeps unmatched rows, padded with NULLs.",l:"INNER = only guests who RSVP'd AND showed up; LEFT = all invited, noting who came.",e:"LEFT JOIN orders o ON o.cust_id=c.id"},
+  {t:"GROUP BY",c:"sql",d:"Collapses rows into groups so you can aggregate each group.",l:"sorting receipts into piles by month, then totalling each pile.",e:"SELECT dept, AVG(salary) FROM emp GROUP BY dept"},
+  {t:"Aggregate function",c:"sql",d:"Squeezes many rows into one value: COUNT, SUM, AVG, MIN, MAX.",l:"a calculator's 'total' button over a column.",e:"SUM(salary), COUNT(*)"},
+  {t:"WHERE vs HAVING",c:"sql",d:"WHERE filters individual rows (before grouping); HAVING filters whole groups (after).",l:"WHERE = pick which receipts to keep; HAVING = keep only months that totalled over $1000.",e:"GROUP BY dept HAVING AVG(salary)>80000"},
+  {t:"Subquery",c:"sql",d:"A query nested inside another query, used as a value, list, or table.",l:"answering a question by first answering a smaller question.",e:"WHERE salary > (SELECT AVG(salary) FROM emp)"},
+  {t:"CTE (WITH clause)",c:"sql",d:"A named temporary result you define up front, then reuse — for readability.",l:"defining a word at the top of a page so the rest reads cleanly.",e:"WITH top AS (SELECT ...) SELECT * FROM top"},
+  {t:"Window function",c:"sql",d:"Computes across related rows WITHOUT collapsing them (unlike GROUP BY).",l:"giving each runner their rank while keeping every runner on the list.",e:"RANK() OVER (PARTITION BY dept ORDER BY salary DESC)"},
+  {t:"View",c:"sql",d:"A saved query that acts like a virtual table; recomputed each time you read it.",l:"a saved search you can open anytime.",e:"CREATE VIEW active AS SELECT * FROM u WHERE on=true"},
+  {t:"Materialized view",c:"sql",d:"Like a view, but the RESULT is stored on disk — fast to read, but can be stale until refreshed.",l:"a printed report vs re-running the numbers live.",e:"REFRESH MATERIALIZED VIEW daily_sales"},
+  {t:"Normalization",c:"sql",d:"Splitting data so each fact is stored once, avoiding duplication and update bugs.",l:"storing a customer's address once, not on every order.",e:"orders → customer_id  (address lives in customers)"},
+  {t:"Index (SQL sense)",c:"index",d:"An extra sorted structure that lets the engine find rows without scanning the whole table.",l:"the index at the back of a book vs reading every page.",e:"CREATE INDEX ON orders(customer_id)"},
+  // ---- Storage layout ----
+  {t:"Page / Block",c:"storage",d:"The fixed-size chunk (often 8KB) the database reads & writes as one unit. It never touches single bytes.",l:"a book is read a page at a time, not a letter at a time.",e:"change 1 byte → the whole 8KB page is rewritten"},
+  {t:"Slotted page",c:"storage",d:"A page layout: a small directory of 'slots' at the front, variable-length rows packed from the back, free space between.",l:"a coat-check: tickets up front, coats packed in back.",e:"slot #3 → 'row lives at byte offset 5012'"},
+  {t:"Slot directory",c:"storage",d:"The array of pointers at the front of a page mapping a slot number to a byte offset.",l:"the numbered hooks on a coat-check board.",e:"[#0→8120, #1→8004, #2→DEAD]"},
+  {t:"TID / RID (row id)",c:"storage",d:"A row's physical address: (page number, slot number). Stays stable even if the row moves inside the page.",l:"'shelf 3, position 7' in a library.",e:"(page 42, slot 3)"},
+  {t:"Compaction / Vacuum",c:"storage",d:"Sliding live rows together to close the holes left by deletes, reclaiming space.",l:"closing the gaps on a bookshelf after pulling out a few books.",e:"VACUUM reclaims dead-tuple space (Postgres)"},
+  {t:"Heap",c:"storage",d:"The plain, unordered file where a table's rows physically live (no built-in sort order).",l:"a pile of papers, not a sorted stack.",e:"a 'heap table' scanned start-to-finish = Seq Scan"},
+  {t:"Fragmentation",c:"storage",d:"Wasted gaps inside a page (or file) left behind by deletes and updates.",l:"empty parking spots scattered through a full-looking lot.",e:"page is 60% used but can't fit a big new row"},
+  // ---- Orientation ----
+  {t:"Row-store",c:"storage",d:"Stores all columns of a row together. Great for reading/writing whole rows.",l:"a contact card with name, phone, email all on one card.",e:"SELECT * WHERE id=4  → one page read"},
+  {t:"Column-store",c:"storage",d:"Stores each column's values together. Great for scanning one column over millions of rows; compresses well.",l:"one binder per field: all phone numbers in one binder.",e:"SELECT AVG(salary) reads only the salary column"},
+  {t:"OLTP",c:"storage",d:"Online Transaction Processing: many tiny, fast read/write operations — your live app.",l:"a busy shop till ringing up sales all day.",e:"UPDATE balance WHERE account=123"},
+  {t:"OLAP",c:"storage",d:"Online Analytical Processing: a few huge analytical scans/aggregations — reporting & dashboards.",l:"the accountant crunching the whole year at quarter-end.",e:"SUM(sales) GROUP BY region over 1B rows"},
+  {t:"ETL",c:"storage",d:"Extract-Transform-Load: the pipeline that copies & reshapes data from the live OLTP DB into an OLAP warehouse.",l:"moving daily receipts into the year-end ledger.",e:"nightly job: app DB → data warehouse"},
+  // ---- Indexes ----
+  {t:"B+tree",c:"index",d:"The standard index: a balanced tree with huge branching, so any row is ~3-4 disk hops away. All values sit in linked leaves.",l:"a phone book — flip to roughly the right section, then narrow down fast.",e:"1B rows ≈ 3-4 page reads to find any key"},
+  {t:"Fanout",c:"index",d:"How many children each tree node has. High fanout = shallow tree = fewer disk reads.",l:"a wide org chart (few levels) vs a tall thin one (many levels).",e:"fanout 500 → only ~4 levels for 1B rows"},
+  {t:"Leaf vs internal node",c:"index",d:"Leaves (bottom) hold the actual keys/pointers; internal nodes just route you toward the right leaf.",l:"highway signs (internal) vs the actual exit (leaf).",e:"search walks internal nodes → lands in a leaf"},
+  {t:"Node split",c:"index",d:"When a node fills up, it splits in two and pushes a key up to the parent — keeping the tree balanced.",l:"a full classroom splitting into two rooms.",e:"insert overflows a 3-key node → two 2-key nodes"},
+  {t:"Composite index / leftmost prefix",c:"index",d:"An index on (a,b,c) is sorted by a, then b, then c — so it helps queries that filter from the left, not b alone.",l:"a contact list sorted by last name, then first: useless if you only know the first name.",e:"INDEX(a,b,c) serves WHERE a=? but not WHERE b=?"},
+  {t:"Covering index / index-only scan",c:"index",d:"An index that already contains every column a query needs, so the table itself is never read.",l:"the book's index telling you the answer directly, no page-flip needed.",e:"INDEX(cust_id) INCLUDE (total)"},
+  {t:"SARGable",c:"index",d:"A condition an index CAN use. Wrapping the column in a function usually breaks this.",l:"looking up 'Smith' in a sorted list works; looking up 'names where letter 3 = i' doesn't.",e:"created_at >= '2024-01-01'  ✓   vs   YEAR(created_at)=2024  ✗"},
+  {t:"Clustered vs non-clustered",c:"index",d:"A clustered index stores the rows themselves in index order (one per table); a non-clustered index is a separate lookup pointing back to the row.",l:"clustered = a dictionary (words ARE in order); non-clustered = an index card catalog pointing elsewhere.",e:"InnoDB: the PRIMARY KEY is the clustered index"},
+  {t:"Selectivity / cardinality",c:"index",d:"How many distinct values a column has. High selectivity (e.g. email) makes an index very useful; low (e.g. gender) less so.",l:"searching by fingerprint (unique) vs by 'has hair' (almost everyone).",e:"index on email = great; index on is_active = meh"},
+  // ---- Memory ----
+  {t:"Buffer pool",c:"memory",d:"The chunk of RAM where the DB caches recently/frequently used pages, since RAM is ~100,000x faster than disk.",l:"keeping the books you're using on your desk instead of the basement archive.",e:"most reads become RAM hits, not disk reads"},
+  {t:"Frame",c:"memory",d:"One page-sized slot in the buffer pool that holds one cached page.",l:"one spot on your desk that fits exactly one book.",e:"a 4-frame pool caches 4 pages at once"},
+  {t:"Cache hit / miss",c:"memory",d:"Hit = the page you need is already in RAM (fast). Miss = it must be fetched from disk (slow).",l:"the book is on your desk (hit) vs a trip to the archive (miss).",e:"hit rate 95% = only 1 in 20 reads touches disk"},
+  {t:"Eviction (LRU / CLOCK)",c:"memory",d:"When the pool is full, choosing which page to drop to make room. LRU/CLOCK approximate 'least useful soon'.",l:"clearing the book you haven't touched in hours off your crowded desk.",e:"CLOCK skips recently-used pages, evicts the rest"},
+  {t:"Dirty page",c:"memory",d:"A cached page that's been changed in RAM but not yet written back to disk.",l:"edits on your screen you haven't hit Save on yet.",e:"must be flushed before its frame is reused"},
+  {t:"Flush",c:"memory",d:"Writing dirty (changed) pages from RAM back out to disk.",l:"hitting Save.",e:"checkpoint flushes dirty pages to disk"},
+  {t:"fsync",c:"durable",d:"A command forcing the OS to actually push data onto the physical disk, not just hold it in its own buffer.",l:"not just clicking Save, but confirming it really hit the hard drive.",e:"commit fsyncs the log → truly durable"},
+  // ---- Durability ----
+  {t:"ACID",c:"durable",d:"The four transaction guarantees: Atomicity (all-or-nothing), Consistency (rules hold), Isolation (txns don't corrupt each other), Durability (survives crashes).",l:"a bank transfer: both sides happen or neither, and once done it stays done.",e:"BEGIN; debit A; credit B; COMMIT;"},
+  {t:"Transaction",c:"durable",d:"A group of statements treated as one indivisible unit — they all commit or all roll back.",l:"a shopping cart: you buy everything or nothing, never half.",e:"BEGIN ... COMMIT  (or ROLLBACK)"},
+  {t:"WAL (write-ahead log)",c:"durable",d:"Recording each change in a sequential log (and fsyncing it) BEFORE updating the actual data pages. Makes commits fast and crash-safe.",l:"jotting 'paid Bob $10' in a ledger instantly, then moving the cash later.",e:"log record durable on commit; data page flushed lazily"},
+  {t:"REDO / UNDO",c:"durable",d:"After a crash, recovery REDOes committed changes that hadn't reached disk, and UNDOes half-finished uncommitted ones.",l:"replaying your ledger to rebuild the cash drawer after a power cut.",e:"recovery replays the WAL to restore state"},
+  {t:"Checkpoint",c:"durable",d:"A point where the DB flushes dirty pages to disk so the log before it can be discarded and recovery starts there.",l:"a save point in a game — you don't replay from the very start.",e:"checkpoint → WAL before it can be truncated"},
+  // ---- Concurrency ----
+  {t:"MVCC",c:"concur",d:"Multi-Version Concurrency Control: writes create a NEW version of a row instead of overwriting, so readers and writers never block each other.",l:"track changes in a doc — old text stays until cleanup, everyone sees a consistent copy.",e:"UPDATE makes row v2; old readers still see v1"},
+  {t:"Snapshot",c:"concur",d:"The consistent point-in-time view of the database a transaction sees, ignoring changes committed after it started.",l:"a photo of the shelf taken when you walked in — you shop from the photo.",e:"T1's snapshot ignores T2's later commit"},
+  {t:"xmin / xmax",c:"concur",d:"Hidden columns on each row version: the transaction id that created it (xmin) and the one that deleted/replaced it (xmax).",l:"'added by clerk 10, removed by clerk 21' stamped on a file.",e:"v1: xmin=10, xmax=21  → replaced by v2"},
+  {t:"Dead tuple",c:"concur",d:"An old row version no active snapshot needs anymore — pure wasted space until VACUUM reclaims it.",l:"crossed-out lines in a ledger still taking up the page.",e:"old versions pile up → table bloat → VACUUM"},
+  {t:"Isolation level",c:"concur",d:"How much one transaction can see of others' in-progress work. Higher = safer but more contention. Levels: Read Uncommitted → Committed → Repeatable Read → Serializable.",l:"how soundproofed your office is from the room next door.",e:"Postgres default = Read Committed"},
+  {t:"Dirty / non-repeatable / phantom read",c:"concur",d:"The three anomalies isolation prevents: reading uncommitted data; a row's value changing on re-read; new rows appearing in a re-run range query.",l:"reading a draft someone later deletes (dirty); a price changing mid-checkout (non-repeatable); new items appearing on the shelf mid-count (phantom).",e:"higher isolation levels block more of these"},
+  {t:"Lock (shared / exclusive)",c:"concur",d:"A claim on data: a shared lock allows other readers; an exclusive lock (for writing) blocks everyone else on that item.",l:"a 'reading, please wait' vs 'editing, do not enter' sign on a document.",e:"SELECT ... FOR UPDATE takes a write lock"},
+  {t:"Deadlock",c:"concur",d:"Two transactions each holding what the other needs, frozen forever. The engine detects the cycle and kills one.",l:"two people in a doorway, each waiting for the other to move first.",e:"T1 holds A wants B; T2 holds B wants A → one is aborted"},
+  {t:"Optimistic vs pessimistic locking",c:"concur",d:"Optimistic: don't lock, just check at commit whether anyone else changed it. Pessimistic: lock up front so no one can.",l:"optimistic = edit freely, re-check before saving; pessimistic = grab the only pen first.",e:"optimistic: UPDATE ... WHERE version = 7"},
+  // ---- Joins ----
+  {t:"Nested loop join",c:"joins",d:"For each row of table R, scan table S for matches. Cheap if S is small or has an index; quadratic otherwise.",l:"for each name on list A, scan all of list B to find it.",e:"fast with an index on S's join key"},
+  {t:"Hash join",c:"joins",d:"Build a hash table on the smaller table, then probe it once per row of the larger. Fast for big equi-joins; equality only.",l:"build a phonebook of B, then look each A up instantly.",e:"O(R+S), no index needed; cannot do ranges"},
+  {t:"Merge join",c:"joins",d:"Sort both tables on the join key, then sweep them with two pointers in one pass. Free if inputs are already sorted.",l:"merging two already-alphabetized guest lists.",e:"great when an index already supplies sort order"},
+  {t:"Equi-join",c:"joins",d:"A join whose condition uses equality (=). Hash joins require this; range joins (<, >) do not work with hashing.",l:"matching by exact ID, not 'roughly around'.",e:"ON a.id = b.a_id"},
+  // ---- LSM ----
+  {t:"LSM-tree",c:"lsm",d:"Log-Structured Merge tree: a write-optimized store that buffers writes in memory, flushes them as sorted files, and merges in the background.",l:"jotting notes on a pad, then periodically filing them neatly.",e:"used by RocksDB, Cassandra, LevelDB"},
+  {t:"Memtable",c:"lsm",d:"The in-RAM buffer where an LSM collects recent writes before flushing them to disk as a sorted file.",l:"the sticky-note pad on your desk before things get filed.",e:"memtable fills → flushed as an SSTable"},
+  {t:"SSTable",c:"lsm",d:"Sorted String Table: an immutable, sorted file on disk that an LSM flushes the memtable into. Never edited, only merged away.",l:"a finished, alphabetized folder you file and never scribble on.",e:"reads may check several SSTables + the memtable"},
+  {t:"Compaction (LSM)",c:"lsm",d:"Background merging of many SSTables into fewer, larger sorted ones — reclaiming space and speeding reads, at the cost of rewriting data.",l:"merging a dozen small folders into one tidy binder.",e:"trades extra write work for faster reads"},
+  {t:"Write amplification",c:"lsm",d:"How many times the same data gets physically written under the hood (logs, page rewrites, compaction) versus the one logical write you issued.",l:"writing one address, but copying it into three notebooks.",e:"LSM compaction rewrites data repeatedly"},
+  {t:"Read amplification",c:"lsm",d:"How many places the engine must check to answer one read. LSMs may probe several SSTables; Bloom filters cut this.",l:"checking five folders to find one document.",e:"Bloom filter: 'definitely not here, skip it'"},
+  {t:"Bloom filter",c:"lsm",d:"A tiny probabilistic structure that quickly says 'this file definitely does NOT contain key X' (or 'maybe does'), so reads skip files fast.",l:"a bouncer's list: 'not on it = definitely not inside'.",e:"skips SSTables that can't hold the key"},
+  // ---- scale ----
+  {t:"Partitioning",c:"storage",d:"Splitting one big table into smaller physical pieces (by date, region, etc.) WITHIN one database.",l:"one filing cabinet with a drawer per year.",e:"prune to one partition: WHERE created_at IN Q1"},
+  {t:"Sharding",c:"storage",d:"Splitting data ACROSS multiple separate database servers. Scales beyond one machine, but cross-shard joins get hard.",l:"different warehouses in different cities, each holding part of the stock.",e:"users A-M on server 1, N-Z on server 2"},
+  {t:"Replication",c:"durable",d:"Keeping copies of the data on other servers for read-scaling and failover. Replicas can lag slightly behind the leader.",l:"photocopies of the master ledger in branch offices.",e:"write to leader, read from replicas (may be stale)"}
+  ];
+
+  const terms=$("gloss-terms"), countEl=$("gloss-count"), chipsEl=$("gloss-chips"), searchEl=$("gloss-search");
+  const cats={all:"all",sql:"sql basics",storage:"storage",index:"indexes",memory:"memory",durable:"durability",concur:"concurrency",joins:"joins",lsm:"lsm"};
+  let active="all", q="";
+  Object.keys(cats).forEach(k=>{const c=document.createElement("div");c.className="chip"+(k==="all"?" active":"");
+    c.textContent=cats[k];c.dataset.k=k;c.onclick=()=>{active=k;[...chipsEl.children].forEach(x=>x.classList.toggle("active",x.dataset.k===k));render();};chipsEl.appendChild(c);});
+
+  function render(){
+    const ql=q.toLowerCase();
+    const list=G.filter(g=>(active==="all"||g.c===active)&&
+      (!ql||g.t.toLowerCase().includes(ql)||g.d.toLowerCase().includes(ql)||g.l.toLowerCase().includes(ql)||g.e.toLowerCase().includes(ql)));
+    countEl.textContent=list.length+" of "+G.length+" terms"+(active!=="all"?" · "+cats[active]:"")+(q?" · matching '"+q+"'":"");
+    if(!list.length){terms.innerHTML='<div class="gloss-empty">no terms match — try another word.</div>';return;}
+    terms.innerHTML="";
+    list.forEach(g=>{const d=document.createElement("div");d.className="gterm";
+      d.innerHTML=`<div class="gt"><span>${g.t}</span><span class="gcat">${cats[g.c]}</span></div>
+        <div class="gdef">${g.d}</div>
+        <div class="glike"><b>LIKE:</b> ${g.l}</div>
+        <div class="gex">${g.e}</div>`;
+      terms.appendChild(d);});
+  }
+  searchEl.addEventListener("input",e=>{q=e.target.value.trim();render();});
+  render();
+})();
+
+</script>
+</body>
+</html>

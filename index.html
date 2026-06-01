@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL × Databases — The Full Course</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Spline+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0a0d13;--ink2:#11151f;--panel:#141a26;--line:#222c3b;--line2:#2f3d50;
+  --amber:#ffb000;--cyan:#3ad7ff;--green:#46e891;--violet:#b794ff;--txt:#dfe6f0;--mut:#8a98ac;--faint:#5d6b80;
+  --mono:'JetBrains Mono',ui-monospace,monospace;--disp:'Syne',sans-serif;--body:'Spline Sans',sans-serif;}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--ink);color:var(--txt);font-family:var(--body);line-height:1.6;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 0);background-size:40px 40px;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse at 50% -10%,rgba(255,176,0,.08),transparent 55%),radial-gradient(ellipse at 90% 110%,rgba(58,215,255,.06),transparent 50%)}
+.wrap{max-width:980px;margin:0 auto;padding:0 22px;position:relative;z-index:2}
+header{padding:96px 0 36px;text-align:center}
+.kick{font-family:var(--mono);color:var(--cyan);font-size:.78rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:18px}
+h1{font-family:var(--disp);font-weight:800;font-size:clamp(2.6rem,8vw,5.4rem);line-height:.96;margin:0 0 20px;letter-spacing:-1.5px}
+h1 .g{color:var(--amber);text-shadow:0 0 36px rgba(255,176,0,.4)}
+.lede{font-size:1.15rem;color:var(--mut);max-width:620px;margin:0 auto}.lede b{color:var(--txt)}
+.path{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:26px;font-family:var(--mono);font-size:.72rem;color:var(--faint)}
+.path span{border:1px solid var(--line2);padding:5px 11px;border-radius:99px}
+.path .arr{border:none;color:var(--line2);padding:5px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:50px 0}
+@media(max-width:680px){.grid{grid-template-columns:1fr}}
+.card{display:block;text-decoration:none;border:1px solid var(--line2);border-radius:16px;padding:26px;background:linear-gradient(180deg,var(--panel),var(--ink2));
+  transition:.2s;position:relative;overflow:hidden}
+.card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 24px 50px -28px #000}
+.card .no{font-family:var(--mono);font-size:.72rem;letter-spacing:2px;color:var(--accent)}
+.card h2{font-family:var(--disp);font-weight:800;font-size:1.7rem;margin:8px 0 8px;color:var(--txt);letter-spacing:-.5px}
+.card p{color:var(--mut);font-size:.94rem;margin:0 0 14px}
+.card .tags{display:flex;gap:6px;flex-wrap:wrap}
+.card .t{font-family:var(--mono);font-size:.62rem;color:var(--faint);border:1px solid var(--line);padding:3px 8px;border-radius:99px}
+.card .go{font-family:var(--mono);font-size:.74rem;color:var(--accent);margin-top:16px;display:inline-block}
+.card.c1{--accent:var(--amber)}.card.c2{--accent:var(--cyan)}.card.c3{--accent:var(--violet)}.card.c4{--accent:var(--green)}
+.howto{border:1px solid var(--line2);border-radius:16px;padding:24px 28px;background:var(--ink2);margin-bottom:40px}
+.howto h3{font-family:var(--disp);font-size:1.3rem;margin:0 0 12px}
+.howto ol{margin:0;padding-left:20px;color:var(--mut)}.howto li{margin-bottom:8px}.howto b{color:var(--txt)}
+footer{padding:30px 0 80px;color:var(--faint);font-family:var(--mono);font-size:.78rem;text-align:center}
+footer b{color:var(--amber)}
+::selection{background:var(--amber);color:#0a0d13}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="kick">SQL × Databases · for SDE3+ interviews</div>
+  <h1>Master the<br>database, <span class="g">end to end.</span></h1>
+  <p class="lede">A four-part course: the <b>SQL language</b>, the <b>storage engine</b> beneath it, the <b>distributed systems</b> around it, and a <b>graded workbook</b> to turn it all into interview fluency. The two middle parts are fully interactive — drive every diagram.</p>
+  <div class="path">
+    <span>learn the language</span><span class="arr">→</span><span>see the machine</span><span class="arr">→</span><span>scale it out</span><span class="arr">→</span><span>practice it</span>
+  </div>
+</div></header>
+
+<div class="wrap">
+  <div class="grid">
+    <a class="card c1" href="sql-guide.html">
+      <div class="no">PART 01 · REFERENCE</div>
+      <h2>SQL Mastery</h2>
+      <p>The complete language, basic to advanced — joins, window functions, CTEs, indexing, transactions, normalization. Your lookup reference with runnable examples.</p>
+      <div class="tags"><span class="t">reading</span><span class="t">17 sections</span><span class="t">examples</span></div>
+      <span class="go">Open the guide →</span>
+    </a>
+    <a class="card c2" href="internals.html">
+      <div class="no">PART 02 · INTERACTIVE</div>
+      <h2>Under The Hood</h2>
+      <p>What the engine does with your bytes. Drive a slotted page, split a B+tree, evict buffer frames, crash-and-recover with a WAL. Plus a 74-term plain-English glossary.</p>
+      <div class="tags"><span class="t">interactive</span><span class="t">9 modules</span><span class="t">glossary</span></div>
+      <span class="go">Run the simulations →</span>
+    </a>
+    <a class="card c3" href="distributed.html">
+      <div class="no">PART 03 · INTERACTIVE</div>
+      <h2>Beyond One Box</h2>
+      <p>Many machines. Cut the network (CAP), drag quorum sliders, catch a stale replica read, form a hot shard, watch a phantom read happen. SQL-vs-NoSQL and caching too.</p>
+      <div class="tags"><span class="t">interactive</span><span class="t">7 modules</span><span class="t">system design</span></div>
+      <span class="go">Break some systems →</span>
+    </a>
+    <a class="card c4" href="workbook.html">
+      <div class="no">PART 04 · PRACTICE</div>
+      <h2>The Workbook</h2>
+      <p>Knowledge ≠ fluency. 17 graded SQL drills, 6 open-ended design prompts (with what interviewers listen for), and a rapid-fire round. Attempt first, reveal second.</p>
+      <div class="tags"><span class="t">drills</span><span class="t">design</span><span class="t">solutions</span></div>
+      <span class="go">Start solving →</span>
+    </a>
+  </div>
+
+  <div class="howto">
+    <h3>How to work through it</h3>
+    <ol>
+      <li><b>New to the words?</b> Skim the glossary in Part 02 first so the jargon stops being scary.</li>
+      <li><b>Build intuition</b> with the interactive Parts 02 &amp; 03 — press every button, cause every failure.</li>
+      <li><b>Solidify the language</b> in Part 01, which connects it all in prose with examples.</li>
+      <li><b>Drill until reflex</b> in Part 04 — attempt before revealing, and say design tradeoffs out loud.</li>
+    </ol>
+  </div>
+</div>
+
+<footer><div class="wrap">
+  <p>▚ A self-contained study site · the interactive diagrams are faithful <b>mental models</b>, deliberately simplified — built to make you reason, not to spec a real engine byte-for-byte.</p>
+</div></footer>
+</body>
+</html>

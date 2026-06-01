@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beyond One Box — Distributed Data, NoSQL, Caching & Isolation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Spline+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0a0d13; --ink2:#10141d; --panel:#131826; --panel2:#19202f;
+  --line:#222c3b; --line2:#2f3d50;
+  --amber:#ffb000; --amber-dim:#9a6a05;
+  --cyan:#3ad7ff; --cyan-dim:#1a6a85;
+  --green:#46e891; --red:#ff5d6c; --violet:#b794ff; --violet-dim:#5b4a8a;
+  --txt:#dfe6f0; --mut:#8a98ac; --faint:#5d6b80;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  --disp:'Syne',sans-serif; --body:'Spline Sans',sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ink);color:var(--txt);font-family:var(--body);font-size:16px;line-height:1.6;
+  background-image:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 0);background-size:38px 38px;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse at 80% -10%,rgba(183,148,255,.08),transparent 55%),radial-gradient(ellipse at 10% 110%,rgba(58,215,255,.06),transparent 50%)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px;position:relative;z-index:3}
+nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);background:rgba(10,13,19,.85);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:14px;height:56px;flex-wrap:wrap}
+nav .brand{font-family:var(--mono);font-weight:700;color:var(--violet);letter-spacing:.5px;font-size:.85rem;white-space:nowrap}
+nav .brand b{color:var(--txt)}
+nav .links{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
+nav a{font-family:var(--mono);font-size:.72rem;color:var(--mut);text-decoration:none;padding:5px 8px;border-radius:6px;transition:.18s;white-space:nowrap}
+nav a:hover{color:var(--violet);background:var(--panel)}
+header{padding:90px 0 50px}
+.kicker{font-family:var(--mono);color:var(--violet);font-size:.78rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:18px}
+h1{font-family:var(--disp);font-weight:800;font-size:clamp(2.5rem,7vw,5rem);line-height:.97;margin:0 0 22px;letter-spacing:-1px}
+h1 .glow{color:var(--violet);text-shadow:0 0 32px rgba(183,148,255,.4)}
+.lede{font-size:1.15rem;color:var(--mut);max-width:640px}.lede b{color:var(--txt)}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:28px}
+.tag{font-family:var(--mono);font-size:.7rem;color:var(--faint);border:1px solid var(--line2);padding:4px 10px;border-radius:99px}
+.partof{font-family:var(--mono);font-size:.74rem;color:var(--faint);margin-top:22px}
+section{padding:54px 0;border-top:1px dashed var(--line2)}
+.sec-no{font-family:var(--mono);color:var(--violet-dim);font-size:.8rem;letter-spacing:2px}
+h2{font-family:var(--disp);font-weight:800;font-size:clamp(1.8rem,4vw,2.9rem);margin:6px 0 8px;letter-spacing:-.5px;line-height:1.02}
+.sub{color:var(--mut);max-width:660px;margin-bottom:26px}.sub b{color:var(--txt)}
+.lab{background:linear-gradient(180deg,var(--panel),var(--ink2));border:1px solid var(--line2);border-radius:16px;padding:22px;
+  box-shadow:0 20px 60px -30px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.03);position:relative;overflow:hidden}
+.lab-head{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.lab-head .dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:14px 0 0 var(--amber),28px 0 0 var(--green)}
+.lab-head .ttl{font-family:var(--mono);font-size:.74rem;color:var(--faint);margin-left:8px;letter-spacing:1px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+button.btn{font-family:var(--mono);font-size:.76rem;font-weight:600;cursor:pointer;background:var(--panel2);color:var(--txt);
+  border:1px solid var(--line2);padding:9px 14px;border-radius:9px;transition:.15s;letter-spacing:.3px}
+button.btn:hover{border-color:var(--violet);color:var(--violet);transform:translateY(-1px)}
+button.btn.accent{background:rgba(183,148,255,.13);border-color:var(--violet-dim);color:var(--violet)}
+button.btn.cyan{background:rgba(58,215,255,.1);border-color:var(--cyan-dim);color:var(--cyan)}
+button.btn.amber{background:rgba(255,176,0,.12);border-color:var(--amber-dim);color:var(--amber)}
+button.btn.danger{background:rgba(255,93,108,.12);border-color:#7a2a30;color:var(--red)}
+button.btn.on{background:var(--violet);color:#0a0d13;border-color:var(--violet)}
+button.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.readout{font-family:var(--mono);font-size:.78rem;color:var(--mut);display:flex;gap:18px;flex-wrap:wrap;margin-top:6px}
+.readout b{color:var(--cyan)}.readout .hl{color:var(--amber)}
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:26px}
+.card{border:1px solid var(--line2);border-radius:12px;padding:16px 18px;background:var(--ink2)}
+.card h4{font-family:var(--mono);font-size:.72rem;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
+.card.why-c h4{color:var(--green)}.card.prob h4{color:var(--amber)}.card.alt h4{color:var(--violet)}.card.trade h4{color:var(--red)}
+.card p{margin:0;font-size:.92rem;color:var(--mut)}
+.card p code,.inline-code{font-family:var(--mono);font-size:.85em;color:var(--cyan);background:rgba(58,215,255,.08);padding:1px 5px;border-radius:4px}
+.note{font-family:var(--mono);font-size:.78rem;color:var(--faint);border-left:2px solid var(--violet-dim);padding:4px 0 4px 14px;margin-top:18px}
+.note b{color:var(--violet)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:.72rem;color:var(--mut);margin-bottom:14px}
+.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.cmp{width:100%;border-collapse:collapse;font-size:.86rem;margin-top:14px;border-radius:10px;overflow:hidden}
+.cmp th,.cmp td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}
+.cmp th{font-family:var(--mono);font-size:.7rem;letter-spacing:1px;text-transform:uppercase;color:var(--faint);background:var(--ink2)}
+.cmp td{color:var(--mut)}.cmp td:first-child{font-family:var(--mono);color:var(--txt);font-size:.8rem}
+.cmp .good{color:var(--green)}.cmp .bad{color:var(--red)}.cmp .mid{color:var(--amber)}
+
+/* node clusters */
+.cluster{display:flex;gap:26px;justify-content:center;align-items:center;flex-wrap:wrap;padding:20px 0;min-height:150px}
+.node{width:96px;border:1.6px solid var(--line2);border-radius:12px;background:var(--ink2);padding:12px 10px;text-align:center;transition:.35s;position:relative}
+.node .nm{font-family:var(--mono);font-size:.74rem;color:var(--txt);font-weight:700}
+.node .val{font-family:var(--mono);font-size:.92rem;color:var(--cyan);margin-top:6px}
+.node .role{font-family:var(--mono);font-size:.58rem;color:var(--faint);text-transform:uppercase;letter-spacing:1px;margin-top:4px}
+.node.leader{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber-dim)}
+.node.leader .role{color:var(--amber)}
+.node.partitioned{opacity:.4;border-style:dashed;border-color:var(--red)}
+.node.stale .val{color:var(--red)}
+.node.fresh{border-color:var(--green);box-shadow:0 0 20px -6px var(--green)}
+.node.reading{border-color:var(--cyan);box-shadow:0 0 18px -6px var(--cyan)}
+.node.writing{border-color:var(--amber);box-shadow:0 0 18px -6px var(--amber)}
+.node.acked .nm::after{content:" ✓";color:var(--green)}
+.partition-bar{height:2px;background:repeating-linear-gradient(90deg,var(--red),var(--red) 8px,transparent 8px,transparent 16px);margin:0 4px;flex:0 0 26px;opacity:0;transition:.3s}
+.partition-bar.show{opacity:1;flex:0 0 40px}
+
+.slider-row{display:flex;align-items:center;gap:14px;margin:10px 0;font-family:var(--mono);font-size:.78rem;color:var(--mut)}
+.slider-row label{width:130px}
+.slider-row input[type=range]{flex:1;accent-color:var(--violet)}
+.slider-row .v{width:30px;color:var(--violet);font-weight:700;text-align:right}
+.verdict{font-family:var(--mono);font-size:.82rem;padding:12px 16px;border-radius:10px;margin-top:14px}
+.verdict.strong{background:rgba(70,232,145,.12);border:1px solid var(--green);color:var(--green)}
+.verdict.weak{background:rgba(255,93,108,.1);border:1px solid #7a2a30;color:var(--red)}
+
+/* tabs */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tab{font-family:var(--mono);font-size:.74rem;cursor:pointer;padding:8px 14px;border-radius:9px;border:1px solid var(--line2);color:var(--mut);background:var(--panel2);transition:.15s}
+.tab:hover{color:var(--violet)}.tab.active{background:rgba(183,148,255,.14);border-color:var(--violet-dim);color:var(--violet)}
+.codebox{font-family:var(--mono);font-size:.8rem;color:var(--txt);background:#0c0f16;border:1px solid var(--line);border-radius:10px;padding:16px;white-space:pre-wrap;line-height:1.55;overflow-x:auto}
+.codebox .k{color:var(--violet)}.codebox .s{color:var(--green)}.codebox .c{color:var(--faint)}.codebox .n{color:var(--amber)}
+
+/* cache lanes */
+.lanes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;text-align:center}
+@media(max-width:680px){.lanes{grid-template-columns:1fr}}
+.lane{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--ink2)}
+.lane h5{font-family:var(--mono);font-size:.7rem;color:var(--faint);margin:0 0 12px;letter-spacing:1px}
+.store{border:1px solid var(--line2);border-radius:9px;padding:14px 10px;font-family:var(--mono);font-size:.78rem;margin:8px 0;transition:.3s;background:var(--panel2)}
+.store .lbl{font-size:.58rem;color:var(--faint);text-transform:uppercase;letter-spacing:1px}
+.store .vv{font-size:1rem;color:var(--cyan);margin-top:4px}
+.store.hit{border-color:var(--green);box-shadow:0 0 16px -6px var(--green)}
+.store.miss{border-color:var(--red)}
+.store.fresh{border-color:var(--amber)}
+.store.empty .vv{color:var(--faint)}
+
+/* isolation grid */
+.iso-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:640px){.iso-grid{grid-template-columns:1fr}}
+.tx-panel{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--ink2)}
+.tx-panel.t1{border-color:var(--cyan-dim)}.tx-panel.t2{border-color:var(--amber-dim)}
+.tx-panel h5{font-family:var(--mono);font-size:.74rem;margin:0 0 10px}
+.tx-panel.t1 h5{color:var(--cyan)}.tx-panel.t2 h5{color:var(--amber)}
+.txline{font-family:var(--mono);font-size:.76rem;padding:6px 10px;border-radius:6px;margin-bottom:5px;color:var(--mut);background:var(--panel2);transition:.25s}
+.txline.run{color:var(--txt);border-left:2px solid var(--violet)}
+.txline.done{opacity:.55}
+.txline .res{color:var(--cyan);font-weight:700}
+.anomaly{font-family:var(--mono);font-size:.82rem;padding:12px 16px;border-radius:10px;margin-top:16px}
+.anomaly.bad{background:rgba(255,93,108,.1);border:1px solid #7a2a30;color:var(--red)}
+.anomaly.ok{background:rgba(70,232,145,.12);border:1px solid var(--green);color:var(--green)}
+footer{padding:60px 0 80px;border-top:1px dashed var(--line2);color:var(--faint);font-family:var(--mono);font-size:.8rem}
+footer b{color:var(--violet)}
+.bigq{font-family:var(--disp);font-size:1.3rem;color:var(--txt);margin:10px 0 4px;font-weight:700}
+a.inl{color:var(--cyan);text-decoration:none;border-bottom:1px dotted var(--cyan-dim)}
+::selection{background:var(--violet);color:#0a0d13}
+</style>
+</head>
+<body>
+<style id="sbcss">
+#seriesbar{font-family:'JetBrains Mono',ui-monospace,monospace;background:#06080c;border-bottom:1px solid #1d2633;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;position:relative;z-index:60}
+#seriesbar .sb-home{color:#ffb000;text-decoration:none;font-weight:700;font-size:.74rem;letter-spacing:.5px}
+#seriesbar nav{margin-left:auto;display:flex;gap:3px;flex-wrap:wrap}
+#seriesbar nav a{color:#7c8aa0;text-decoration:none;font-size:.7rem;padding:4px 9px;border-radius:6px;transition:.15s}
+#seriesbar nav a:hover{color:#3ad7ff;background:#11151f}
+#seriesbar nav a.cur{color:#0a0d13;background:#3ad7ff;font-weight:700}
+</style><div id="seriesbar"><a class="sb-home" href="index.html">▚ SQL × DB · the full course</a><nav><a href="index.html">Home</a><a href="sql-guide.html">01 · Guide</a><a href="internals.html">02 · Internals</a><a href="distributed.html" class="cur">03 · Distributed</a><a href="workbook.html">04 · Workbook</a></nav></div>
+
+<nav><div class="wrap">
+  <div class="brand">◇ BEYOND&nbsp;ONE&nbsp;<b>BOX</b></div>
+  <div class="links">
+    <a href="#cap">cap</a>
+    <a href="#repl">replication</a>
+    <a href="#quorum">quorum</a>
+    <a href="#shard">sharding</a>
+    <a href="#nosql">sql vs nosql</a>
+    <a href="#cache">caching</a>
+    <a href="#iso">isolation</a>
+  </div>
+</div></nav>
+
+<header><div class="wrap">
+  <div class="kicker">Distributed Data · Part 3 · interactive</div>
+  <h1>One machine<br>is easy.<br><span class="glow">Many</span> is the job.</h1>
+  <p class="lede">The senior interview lives here: <b>what happens when data spans machines</b>. Networks split, replicas lag, you trade consistency for availability, and you pick a data model and a cache strategy that fit the access pattern. Partition the cluster, drag the quorum sliders, watch a stale read happen — then read why each tradeoff is the way it is.</p>
+  <div class="tags"><span class="tag">cause a network partition</span><span class="tag">make a phantom read appear</span><span class="tag">break a cache</span></div>
+  <p class="partof">▚ companion to <b>SQL Mastery</b> + <b>Under The Hood</b> — same series, the layer above the storage engine.</p>
+</div></header>
+
+<!-- ===== CAP / PACELC ===== -->
+<section id="cap"><div class="wrap">
+  <div class="sec-no">01 / THE FORK</div>
+  <h2>CAP &amp; PACELC</h2>
+  <p class="sub">A network <b>partition</b> (nodes can't talk) is not <i>if</i> but <i>when</i>. During one, you can keep every replica <b>Consistent</b> or keep the system <b>Available</b> — <b>not both</b>. Cut the network below and choose.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">cap_cluster · 3 replicas · value=v1</span></div>
+    <div class="cluster" id="cap-cluster"></div>
+    <div class="controls">
+      <button class="btn danger" id="cap-partition">⚡ Toggle network partition</button>
+      <button class="btn amber" id="cap-mode">stance: CP (consistent)</button>
+      <button class="btn cyan" id="cap-write">✎ Write v2 to majority side</button>
+      <button class="btn" id="cap-reset">↺ Reset</button>
+    </div>
+    <div class="readout" id="cap-note" style="color:var(--faint)">› with the network healthy, writes replicate to everyone. Now partition it and try to write.</div>
+  </div>
+  <div class="why">
+    <div class="card prob"><h4>The forced choice</h4><p>When a partition splits nodes, a write can't reach all replicas. You either <b>reject it</b> (stay consistent, lose availability) or <b>accept it on one side</b> (stay available, replicas diverge).</p></div>
+    <div class="card why-c"><h4>CP systems</h4><p>Refuse writes on the minority side so no one reads stale/conflicting data. <i>e.g. HBase, etcd, ZooKeeper, traditional RDBMS clusters.</i> Pick when correctness &gt; uptime (banking, locks).</p></div>
+    <div class="card alt"><h4>AP systems</h4><p>Accept writes everywhere, reconcile later (last-write-wins, vector clocks, CRDTs). <i>e.g. Cassandra, DynamoDB, Riak.</i> Pick when uptime &gt; perfect freshness (carts, feeds, telemetry).</p></div>
+    <div class="card trade"><h4>PACELC — the fuller truth</h4><p>CAP only describes a partition. <b>PACELC:</b> <i>if Partition → A or C; Else (normal operation) → Latency or C.</i> Even with a healthy network, syncing every replica before acking costs latency. Most systems are <code>PA/EL</code> or <code>PC/EC</code>.</p></div>
+  </div>
+  <div class="note"><b>Interview line:</b> "CAP is a partition-time choice; PACELC reminds me there's a latency-vs-consistency dial even when the network is fine — so I'd ask what the app tolerates: stale reads, or downtime?"</div>
+</div></section>
+
+<!-- ===== REPLICATION ===== -->
+<section id="repl"><div class="wrap">
+  <div class="sec-no">02 / COPIES</div>
+  <h2>Replication &amp; the lag problem</h2>
+  <p class="sub">To scale reads and survive failures, you keep copies. Writes go to the <b>leader</b>; <b>followers</b> copy asynchronously by default — which means a read from a follower can be <b>stale</b>. Write, then immediately read a replica.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">replication · 1 leader + 2 followers</span></div>
+    <div class="cluster" id="repl-cluster"></div>
+    <div class="controls">
+      <button class="btn amber" id="repl-sync">mode: ASYNC (fast)</button>
+      <button class="btn cyan" id="repl-write">✎ Write v+1 to leader</button>
+      <button class="btn accent" id="repl-readf">⌕ Read from a follower</button>
+      <button class="btn" id="repl-catch">↻ Let followers catch up</button>
+      <button class="btn" id="repl-reset">↺ Reset</button>
+    </div>
+    <div class="readout">leader value: <b id="repl-lv">v0</b> &nbsp;·&nbsp; max replica lag: <span class="hl" id="repl-lag">0</span></div>
+    <div class="readout" id="repl-note" style="color:var(--faint)">› async: the write acks before followers copy it. Read a follower right after writing to catch a stale read.</div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Why replicate</h4><p>Spread reads across replicas (read scaling) and survive a node dying (high availability / failover). The leader serializes writes so there's one source of truth.</p></div>
+    <div class="card prob"><h4>The lag problem</h4><p>Async replication acks fast but followers trail by milliseconds-to-seconds. A user who just wrote then reads a replica may not see their own change — <b>read-after-write</b> violation.</p></div>
+    <div class="card alt"><h4>Fixes</h4><p><b>Sync replication</b> (wait for followers — safe, slower). <b>Read-your-writes</b> routing (read from leader for a while after a write). <b>Monotonic reads</b> (stick to one replica).</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>Sync = no data loss on leader failure but higher write latency and a stall if a follower is down. Async = fast but a failover can lose the last unreplicated writes. Semi-sync (ack from ≥1 follower) is the common middle.</p></div>
+  </div>
+</div></section>
+
+<!-- ===== QUORUM ===== -->
+<section id="quorum"><div class="wrap">
+  <div class="sec-no">03 / TUNABLE CONSISTENCY</div>
+  <h2>Quorums: N, R, W</h2>
+  <p class="sub">Dynamo-style systems let you <b>dial</b> consistency per request. With <b>N</b> replicas, a write waits for <b>W</b> acks and a read queries <b>R</b> of them. If <b>R + W &gt; N</b>, every read is guaranteed to overlap the latest write — strong consistency, no leader needed.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">quorum_calculator</span></div>
+    <div class="slider-row"><label>N (replicas)</label><input type="range" id="q-n" min="1" max="7" value="3"><span class="v" id="q-nv">3</span></div>
+    <div class="slider-row"><label>W (write acks)</label><input type="range" id="q-w" min="1" max="7" value="2"><span class="v" id="q-wv">2</span></div>
+    <div class="slider-row"><label>R (read copies)</label><input type="range" id="q-r" min="1" max="7" value="2"><span class="v" id="q-rv">2</span></div>
+    <div class="cluster" id="q-cluster" style="min-height:120px"></div>
+    <div class="verdict" id="q-verdict"></div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>R + W &gt; N = strong</h4><p>The read set and write set must share at least one node, so a read always sees the freshest value. <code>N=3,W=2,R=2</code> is the classic balanced default.</p></div>
+    <div class="card alt"><h4>Fast writes</h4><p><code>W=1</code>: ack after one replica — lowest write latency, highest durability risk. Pair with <code>R=N</code> to still read consistently. Good for write-heavy ingest.</p></div>
+    <div class="card prob"><h4>Fast reads</h4><p><code>R=1</code>: read one replica — lowest read latency but may be stale unless <code>W=N</code>. Good for read-heavy, staleness-tolerant data.</p></div>
+    <div class="card trade"><h4>The tradeoff</h4><p>Higher W = slower, safer writes; higher R = slower, fresher reads. You're trading latency for consistency <i>per operation</i> — that flexibility is the whole point of quorum systems.</p></div>
+  </div>
+</div></section>
+
+<!-- ===== SHARDING ===== -->
+<section id="shard"><div class="wrap">
+  <div class="sec-no">04 / HORIZONTAL SPLIT</div>
+  <h2>Sharding &amp; the hot partition</h2>
+  <p class="sub">One server can't hold it all, so split rows across servers by a <b>shard key</b>. The danger: choose the key badly and all the traffic lands on one shard. Add keys under each scheme and watch the load.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">shard_router · 4 shards</span></div>
+    <div class="controls">
+      <button class="btn amber" id="sh-mode">key: RANGE (by time)</button>
+      <button class="btn cyan" id="sh-add">+ Add 5 new rows</button>
+      <button class="btn accent" id="sh-addshard">+ Add a shard (rebalance)</button>
+      <button class="btn" id="sh-reset">↺ Reset</button>
+    </div>
+    <div class="cluster" id="sh-cluster" style="min-height:140px;align-items:flex-end"></div>
+    <div class="readout" id="sh-note" style="color:var(--faint)">› RANGE on a timestamp: new rows always go to the newest shard → that one runs hot while others idle.</div>
+  </div>
+  <div class="why">
+    <div class="card alt"><h4>Range sharding</h4><p>Contiguous key ranges per shard. <b>Great for range scans</b> (all of last week) but sequential keys (timestamps, auto-IDs) create a <b>hot shard</b> at the tail.</p></div>
+    <div class="card why-c"><h4>Hash sharding</h4><p>Hash the key → even spread, no hotspots. The cost: <b>range queries scatter</b> across all shards. The common default for write-heavy / point-lookup workloads.</p></div>
+    <div class="card prob"><h4>Resharding pain</h4><p>Naive <code>hash % N</code> remaps almost everything when N changes. <b>Consistent hashing</b> / virtual nodes move only a fraction — that's why Dynamo/Cassandra use it.</p></div>
+    <div class="card trade"><h4>The real cost</h4><p>Cross-shard <b>joins and transactions</b> become hard or impossible. Pick a shard key that keeps related data together AND spreads load — the central design decision, and a top interview probe.</p></div>
+  </div>
+  <div class="note"><b>Partitioning vs sharding:</b> partitioning splits a table within <i>one</i> server; sharding splits across <i>many</i>. Same idea, different blast radius.</div>
+</div></section>
+
+<!-- ===== SQL vs NoSQL ===== -->
+<section id="nosql"><div class="wrap">
+  <div class="sec-no">05 / DATA MODELS</div>
+  <h2>SQL vs NoSQL — model the access pattern</h2>
+  <p class="sub">"Which database?" is really "which <b>data model</b> fits how I read and write?" Same user-and-orders data, four ways. Tap through them — note how the <b>query you need</b> drives the choice, especially in NoSQL where you model for the access pattern up front.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">data_model.explorer</span></div>
+    <div class="tabs" id="nosql-tabs"></div>
+    <div class="codebox" id="nosql-code"></div>
+    <div class="readout" id="nosql-note" style="color:var(--faint);margin-top:14px"></div>
+  </div>
+  <div class="lab" style="margin-top:18px">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">dynamodb · single-table · query by partition+sort key</span></div>
+    <p style="font-family:var(--mono);font-size:.76rem;color:var(--mut);margin:0 0 12px">Wide-column stores key data by <b style="color:var(--violet)">partition key</b> (which node) + <b style="color:var(--cyan)">sort key</b> (order within it). You query a partition, never scan the table.</p>
+    <div class="controls">
+      <button class="btn accent" id="dyn-q1">⌕ Get all orders for USER#42</button>
+      <button class="btn cyan" id="dyn-q2">⌕ Orders for USER#42 in 2024</button>
+      <button class="btn amber" id="dyn-hot">⚡ Query a celebrity partition</button>
+      <button class="btn" id="dyn-reset">↺ Reset</button>
+    </div>
+    <div id="dyn-table" style="margin-top:8px"></div>
+    <div class="readout" id="dyn-note" style="color:var(--faint)">› pick a query — only the matching partition rows light up, the rest are never touched.</div>
+  </div>
+  <table class="cmp">
+    <tr><th>Model</th><th>Strength</th><th>Weakness</th><th>Use when</th></tr>
+    <tr><td>Relational</td><td class="good">joins, ACID, ad-hoc queries, integrity</td><td class="bad">scaling writes horizontally is hard</td><td>complex related data, transactions</td></tr>
+    <tr><td>Document</td><td class="good">flexible schema, whole-object reads</td><td class="bad">cross-document joins weak</td><td>nested objects, varied shapes (catalogs)</td></tr>
+    <tr><td>Key-value</td><td class="good">fastest possible get/put, simple scale</td><td class="bad">no querying inside the value</td><td>sessions, caches, lookups</td></tr>
+    <tr><td>Wide-column</td><td class="good">massive write throughput, predictable</td><td class="bad">must model for known queries up front</td><td>time-series, feeds, huge scale</td></tr>
+    <tr><td>Graph</td><td class="good">deep relationship traversal</td><td class="bad">niche, not for bulk scans</td><td>social graphs, fraud, recommendations</td></tr>
+  </table>
+</div></section>
+
+<!-- ===== CACHING ===== -->
+<section id="cache"><div class="wrap">
+  <div class="sec-no">06 / THE CACHE LAYER</div>
+  <h2>Caching strategies</h2>
+  <p class="sub">A cache (Redis/Memcached) sits between app and DB to serve hot data from RAM. The hard part isn't reading — it's <b>keeping it correct when data changes</b>. Run reads and writes under each strategy.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">cache_simulator</span></div>
+    <div class="tabs" id="cache-tabs"></div>
+    <div class="lanes" style="margin:6px 0 14px">
+      <div class="lane"><h5>APP</h5><div class="store empty" id="cache-app"><div class="lbl">last seen</div><div class="vv" id="cache-app-v">–</div></div></div>
+      <div class="lane"><h5>CACHE (Redis)</h5><div class="store empty" id="cache-cache"><div class="lbl">cached</div><div class="vv" id="cache-cache-v">empty</div></div></div>
+      <div class="lane"><h5>DATABASE</h5><div class="store" id="cache-db"><div class="lbl">source of truth</div><div class="vv" id="cache-db-v">v1</div></div></div>
+    </div>
+    <div class="controls">
+      <button class="btn accent" id="cache-read">⌕ Read key</button>
+      <button class="btn amber" id="cache-write">✎ Write new value</button>
+      <button class="btn danger" id="cache-expire">⏱ Expire (TTL) cache</button>
+      <button class="btn" id="cache-reset">↺ Reset</button>
+    </div>
+    <div class="readout">cache hits: <b id="cache-hits">0</b> &nbsp;·&nbsp; misses: <span class="hl" id="cache-miss">0</span></div>
+    <div class="readout" id="cache-note" style="color:var(--faint)"></div>
+  </div>
+  <div class="why">
+    <div class="card why-c"><h4>Cache-aside (lazy)</h4><p>App checks cache; on miss, loads from DB and fills cache. On write, <b>invalidate</b> the key. Most common. Resilient (cache down ≠ outage) but first read after a write is a miss.</p></div>
+    <div class="card alt"><h4>Write-through</h4><p>Writes go to cache <i>and</i> DB together, so cache is always fresh. Slower writes; cache holds data that may never be read.</p></div>
+    <div class="card prob"><h4>Write-back</h4><p>Write to cache only, flush to DB later (batched). Fastest writes, but a cache crash <b>loses data</b>. Used where some loss is acceptable.</p></div>
+    <div class="card trade"><h4>The hard parts</h4><p><b>Invalidation</b> (stale data if you forget), <b>TTL</b> tuning, and <b>thundering herd</b> — a hot key expires and 10k requests hit the DB at once. Mitigate with locks / staggered TTLs / refresh-ahead.</p></div>
+  </div>
+</div></section>
+
+<!-- ===== ISOLATION ===== -->
+<section id="iso"><div class="wrap">
+  <div class="sec-no">07 / SEE THE ANOMALIES</div>
+  <h2>Isolation levels, live</h2>
+  <p class="sub">Isolation levels are abstract until you watch them break. Pick a level, then run two concurrent transactions and see whether the anomaly happens or is prevented. Higher levels block more — at a concurrency cost.</p>
+  <div class="lab">
+    <div class="lab-head"><span class="dot"></span><span class="ttl">isolation_lab · row: account balance = $100</span></div>
+    <div class="tabs" id="iso-levels"></div>
+    <div class="tabs" id="iso-scenarios" style="margin-bottom:18px"></div>
+    <div class="iso-grid">
+      <div class="tx-panel t1"><h5>T1</h5><div id="iso-t1"></div></div>
+      <div class="tx-panel t2"><h5>T2</h5><div id="iso-t2"></div></div>
+    </div>
+    <div class="controls">
+      <button class="btn accent" id="iso-run">▶ Run interleaved</button>
+      <button class="btn" id="iso-reset">↺ Reset</button>
+    </div>
+    <div class="anomaly" id="iso-verdict" style="display:none"></div>
+  </div>
+  <table class="cmp">
+    <tr><th>Level</th><th>Dirty read</th><th>Non-repeatable</th><th>Phantom</th><th>Cost</th></tr>
+    <tr><td>Read Uncommitted</td><td class="bad">allowed</td><td class="bad">allowed</td><td class="bad">allowed</td><td class="good">cheapest</td></tr>
+    <tr><td>Read Committed</td><td class="good">blocked</td><td class="bad">allowed</td><td class="bad">allowed</td><td class="good">low (Postgres default)</td></tr>
+    <tr><td>Repeatable Read</td><td class="good">blocked</td><td class="good">blocked</td><td class="mid">allowed*</td><td class="mid">medium (MySQL default)</td></tr>
+    <tr><td>Serializable</td><td class="good">blocked</td><td class="good">blocked</td><td class="good">blocked</td><td class="bad">highest (may abort+retry)</td></tr>
+  </table>
+  <div class="note">* The SQL standard permits phantoms at Repeatable Read; MySQL InnoDB and Postgres both prevent them in practice via next-key locks / snapshot isolation. Postgres SERIALIZABLE (SSI) can abort a transaction with a serialization error — <b>your app must retry</b>.</div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="bigq">Now you can drive the whole conversation.</div>
+  <p>Single-box internals (Part 1) + this distributed layer + the SQL guide = the full surface an SDE3+ database round covers. The move in every answer: <b>name the tradeoff, then ask what the system actually needs.</b></p>
+  <p style="margin-top:18px">Go deeper: <a class="inl" href="https://dataintensive.com/" target="_blank">Designing Data-Intensive Applications (Kleppmann)</a> — the single best book for this material · <a class="inl" href="https://aphyr.com/tags/jepsen" target="_blank">Jepsen</a> (consistency in real systems) · <a class="inl" href="https://www.dynamodbbook.com/" target="_blank">The DynamoDB Book (Alex DeBrie)</a> for single-table modeling.</p>
+  <p style="margin-top:18px;color:var(--faint)">▚ pair this with the graded practice workbook to turn knowledge into fluency.</p>
+</div></footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ===== 01 CAP ===== */
+(function(){
+  let part=false, mode="CP", nodes={A:{v:"v1",avail:true,stale:false},B:{v:"v1"},C:{v:"v1"}};
+  function render(rd){
+    const c=$("cap-cluster");c.innerHTML="";
+    const A=document.createElement("div");A.className="node"+(part?" partitioned":"")+(nodes.A.stale?" stale":"");
+    A.innerHTML=`<div class="nm">node A</div><div class="val">${nodes.A.v}</div><div class="role">${part?(nodes.A.avail?"minority":"unavailable"):"replica"}</div>`;
+    c.appendChild(A);
+    const bar=document.createElement("div");bar.className="partition-bar"+(part?" show":"");c.appendChild(bar);
+    ["B","C"].forEach(k=>{const n=document.createElement("div");n.className="node"+(rd&&rd[k]?" writing":"");
+      n.innerHTML=`<div class="nm">node ${k}</div><div class="val">${nodes[k].v}</div><div class="role">${part?"majority":"replica"}</div>`;c.appendChild(n);});
+  }
+  $("cap-partition").onclick=()=>{part=!part;nodes.A.avail=true;nodes.A.stale=false;render();
+    $("cap-note").innerHTML=part?"› ⚡ PARTITION — node A is cut off from B & C. Now write v2 and see what your stance does.":"› network healed.";};
+  $("cap-mode").onclick=()=>{mode=mode==="CP"?"AP":"CP";$("cap-mode").textContent="stance: "+mode+(mode==="CP"?" (consistent)":" (available)");};
+  $("cap-write").onclick=()=>{
+    if(!part){nodes.A.v=nodes.B.v=nodes.C.v="v2";render({B:1,C:1});
+      $("cap-note").innerHTML="› healthy network: v2 replicated to all 3 — fully consistent AND available.";return;}
+    nodes.B.v=nodes.C.v="v2";
+    if(mode==="CP"){nodes.A.avail=false;nodes.A.stale=false;render({B:1,C:1});
+      $("cap-note").innerHTML='› <b style="color:var(--amber)">CP:</b> majority took v2. Node A is fenced as UNAVAILABLE so nobody can read its stale v1 — <b>consistency kept, availability sacrificed.</b>';}
+    else{nodes.A.avail=true;nodes.A.stale=true;render({B:1,C:1});
+      $("cap-note").innerHTML='› <b style="color:var(--violet)">AP:</b> A stays up and still serves v1 while B/C hold v2 — <b>available, but now divergent.</b> Reconcile when the partition heals.';}
+  };
+  $("cap-reset").onclick=()=>{part=false;nodes={A:{v:"v1",avail:true,stale:false},B:{v:"v1"},C:{v:"v1"}};render();$("cap-note").innerHTML="› reset.";};
+  render();
+})();
+
+/* ===== 02 REPLICATION ===== */
+(function(){
+  let lv=0, f=[0,0], sync=false;
+  function render(rd){
+    const c=$("repl-cluster");c.innerHTML="";
+    const L=document.createElement("div");L.className="node leader"+(rd==="L"?" writing":"");
+    L.innerHTML=`<div class="nm">leader</div><div class="val">v${lv}</div><div class="role">accepts writes</div>`;c.appendChild(L);
+    f.forEach((fv,i)=>{const n=document.createElement("div");const lag=lv-fv;
+      n.className="node"+(lag>0?" stale":" fresh")+(rd==="F"+i?" reading":"");
+      n.innerHTML=`<div class="nm">follower ${i+1}</div><div class="val">v${fv}</div><div class="role">${lag>0?("lag "+lag):"in sync"}</div>`;c.appendChild(n);});
+    $("repl-lv").textContent="v"+lv;$("repl-lag").textContent=Math.max(0,lv-Math.min(...f));
+  }
+  $("repl-sync").onclick=()=>{sync=!sync;$("repl-sync").textContent="mode: "+(sync?"SYNC (safe)":"ASYNC (fast)");
+    $("repl-sync").className="btn "+(sync?"cyan":"amber");};
+  $("repl-write").onclick=()=>{lv++;if(sync){f=[lv,lv];render("L");
+      $("repl-note").innerHTML="› SYNC: the write waited until both followers confirmed before acking. No lag — but the client waited too.";}
+    else{render("L");$("repl-note").innerHTML="› ASYNC: leader acked v"+lv+" immediately; followers haven't copied it yet. Lag is now "+(lv-Math.min(...f))+". Read a follower fast!";}};
+  $("repl-readf").onclick=()=>{const i=Math.floor(Math.random()*f.length);render("F"+i);
+    const stale=f[i]<lv;
+    $("repl-note").innerHTML="› read follower "+(i+1)+" → got <b>v"+f[i]+"</b>. "+(stale?'<span style="color:var(--red)">STALE — leader already has v'+lv+'. This is the read-after-write trap.</span>':'<span style="color:var(--green)">fresh, matches leader.</span>');};
+  $("repl-catch").onclick=()=>{f=[lv,lv];render();$("repl-note").innerHTML="› followers caught up — lag back to 0 (replication is just delayed, not broken).";};
+  $("repl-reset").onclick=()=>{lv=0;f=[0,0];sync=false;$("repl-sync").textContent="mode: ASYNC (fast)";$("repl-sync").className="btn amber";render();$("repl-note").innerHTML="› reset.";};
+  render();
+})();
+
+/* ===== 03 QUORUM ===== */
+(function(){
+  const nEl=$("q-n"),wEl=$("q-w"),rEl=$("q-r");
+  function render(){
+    let n=+nEl.value;wEl.max=n;rEl.max=n;
+    let w=Math.min(+wEl.value,n), r=Math.min(+rEl.value,n);wEl.value=w;rEl.value=r;
+    $("q-nv").textContent=n;$("q-wv").textContent=w;$("q-rv").textContent=r;
+    const c=$("q-cluster");c.innerHTML="";
+    for(let i=0;i<n;i++){const inW=i<w, inR=i>=n-r;
+      const nd=document.createElement("div");nd.style.cssText="width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.7rem;border:2px solid var(--line2);transition:.2s";
+      let label="·",bg="var(--ink2)",bd="var(--line2)",col="var(--faint)";
+      if(inW&&inR){label="W+R";bg="rgba(70,232,145,.18)";bd="var(--green)";col="var(--green)";}
+      else if(inW){label="W";bg="rgba(255,176,0,.15)";bd="var(--amber-dim)";col="var(--amber)";}
+      else if(inR){label="R";bg="rgba(58,215,255,.13)";bd="var(--cyan-dim)";col="var(--cyan)";}
+      nd.style.background=bg;nd.style.borderColor=bd;nd.style.color=col;nd.textContent=label;c.appendChild(nd);}
+    const strong=(r+w>n);
+    const v=$("q-verdict");v.className="verdict "+(strong?"strong":"weak");
+    v.innerHTML=strong
+      ? `R + W = ${r+w} &gt; N = ${n} ✓ &nbsp;→ <b>STRONG consistency.</b> Read and write sets always overlap (green node), so every read sees the latest write.`
+      : `R + W = ${r+w} ≤ N = ${n} ✗ &nbsp;→ <b>WEAK / eventual.</b> A read set can entirely miss the latest write — you may read stale data.`;
+  }
+  [nEl,wEl,rEl].forEach(e=>e.addEventListener("input",render));render();
+})();
+
+/* ===== 04 SHARDING ===== */
+(function(){
+  let shards=[3,3,3,9], mode="range";
+  function render(rd){
+    const c=$("sh-cluster");c.innerHTML="";const max=Math.max(...shards,1);
+    shards.forEach((cnt,i)=>{const hot=cnt===max&&cnt>0&&shards.filter(x=>x===max).length===1;
+      const wrap=document.createElement("div");wrap.style.cssText="display:flex;flex-direction:column;align-items:center;gap:6px";
+      const bar=document.createElement("div");bar.style.cssText=`width:46px;height:${20+cnt/max*90}px;border-radius:6px 6px 0 0;transition:.4s;background:${hot?"rgba(255,93,108,.5)":"rgba(58,215,255,.3)"};border:1px solid ${hot?"var(--red)":"var(--cyan-dim)"}`;
+      const lbl=document.createElement("div");lbl.style.cssText="font-family:var(--mono);font-size:.66rem;color:"+(hot?"var(--red)":"var(--mut)");
+      lbl.innerHTML=`shard ${i}<br>${cnt} rows`;
+      wrap.appendChild(bar);wrap.appendChild(lbl);c.appendChild(wrap);});
+  }
+  $("sh-mode").onclick=()=>{mode=mode==="range"?"hash":"range";
+    $("sh-mode").textContent="key: "+(mode==="range"?"RANGE (by time)":"HASH (random)");
+    $("sh-mode").className="btn "+(mode==="range"?"amber":"cyan");
+    $("sh-note").innerHTML=mode==="range"?"› RANGE: new rows go to the newest shard → it runs hot.":"› HASH: new rows scatter evenly → no hotspot, but range scans must hit every shard.";};
+  $("sh-add").onclick=()=>{if(mode==="range"){shards[shards.length-1]+=5;
+      $("sh-note").innerHTML="› RANGE: all 5 new (recent-timestamp) rows landed on the tail shard. <b style='color:var(--red)'>Hot partition.</b>";}
+    else{for(let k=0;k<5;k++)shards[Math.floor(Math.random()*shards.length)]++;
+      $("sh-note").innerHTML="› HASH: 5 rows spread across shards by hash — load stays balanced.";}render();};
+  $("sh-addshard").onclick=()=>{shards.push(0);
+    if(mode==="hash"){const total=shards.reduce((a,b)=>a+b,0);const each=Math.floor(total/shards.length);shards=shards.map(()=>each);shards[0]+=total-each*shards.length;
+      $("sh-note").innerHTML="› added a shard. <b>Consistent hashing</b> only moves ~1/N of keys to rebalance — not everything.";}
+    else $("sh-note").innerHTML="› added a tail shard. Future recent rows pile onto it — range sharding keeps shifting the hotspot.";
+    render();};
+  $("sh-reset").onclick=()=>{shards=[3,3,3,9];mode="range";$("sh-mode").textContent="key: RANGE (by time)";$("sh-mode").className="btn amber";render();$("sh-note").innerHTML="› reset.";};
+  render();
+})();
+
+/* ===== 05 SQL vs NoSQL tabs ===== */
+(function(){
+  const models=[
+    {n:"Relational",note:"Normalized across tables; the JOIN reassembles data at read time. Integrity & ad-hoc queries are first-class.",
+     code:`<span class="c">-- users and orders in separate tables</span>
+<span class="k">SELECT</span> u.name, o.total, o.created
+<span class="k">FROM</span> users u
+<span class="k">JOIN</span> orders o <span class="k">ON</span> o.user_id = u.id
+<span class="k">WHERE</span> u.id = <span class="n">42</span>;</span>`},
+    {n:"Document",note:"The whole object (user + nested orders) lives together as one document — one read, no join. Schema is flexible per document.",
+     code:`<span class="c">// one document per user (MongoDB-style)</span>
+{
+  <span class="s">"_id"</span>: <span class="n">42</span>,
+  <span class="s">"name"</span>: <span class="s">"Ada"</span>,
+  <span class="s">"orders"</span>: [
+    { <span class="s">"total"</span>: <span class="n">95</span>, <span class="s">"created"</span>: <span class="s">"2024-05"</span> },
+    { <span class="s">"total"</span>: <span class="n">40</span>, <span class="s">"created"</span>: <span class="s">"2024-09"</span> }
+  ]
+}
+<span class="c">// db.users.findOne({_id: 42})  → everything, one hit</span>`},
+    {n:"Key-Value",note:"Opaque value behind a key. Fastest possible get/put, trivially shardable — but you can't query inside the value.",
+     code:`<span class="c"># Redis-style</span>
+SET user:42 <span class="s">"{name:Ada, tier:gold}"</span>
+GET user:42        <span class="c"># O(1)</span>
+<span class="c"># no "find users where tier=gold" — that's not what KV does</span>`},
+    {n:"Wide-Column",note:"Rows grouped by partition key, ordered by sort key. You design the table around the queries you will run.",
+     code:`<span class="c">-- Cassandra: partition + clustering key</span>
+<span class="k">CREATE TABLE</span> orders_by_user (
+  user_id  <span class="k">int</span>,
+  created  <span class="k">timestamp</span>,
+  total    <span class="k">int</span>,
+  <span class="k">PRIMARY KEY</span> ((user_id), created)   <span class="c">-- (partition)(sort)</span>
+);
+<span class="k">SELECT</span> * <span class="k">FROM</span> orders_by_user
+<span class="k">WHERE</span> user_id=<span class="n">42</span> <span class="k">AND</span> created &gt; <span class="s">'2024-01'</span>;</span>`},
+    {n:"Graph",note:"Nodes and edges are first-class; traversals (friends-of-friends, paths) are cheap where SQL would need many self-joins.",
+     code:`<span class="c">// Cypher (Neo4j)</span>
+MATCH (u:User {id:<span class="n">42</span>})-[:FRIEND]->()-[:FRIEND]->(fof)
+RETURN fof.name
+<span class="c">// "friends of friends" in one line; brutal as SQL self-joins</span>`}
+  ];
+  const tabsEl=$("nosql-tabs");let active=0;
+  function render(){
+    tabsEl.innerHTML="";models.forEach((m,i)=>{const t=document.createElement("div");t.className="tab"+(i===active?" active":"");
+      t.textContent=m.n;t.onclick=()=>{active=i;render();};tabsEl.appendChild(t);});
+    $("nosql-code").innerHTML=models[active].code;
+    $("nosql-note").innerHTML="› "+models[active].note;
+  }
+  render();
+})();
+
+/* ===== 05b DYNAMO single-table ===== */
+(function(){
+  const items=[
+    {pk:"USER#42",sk:"PROFILE",d:"name=Ada"},
+    {pk:"USER#42",sk:"ORDER#2023-11",d:"$80"},
+    {pk:"USER#42",sk:"ORDER#2024-05",d:"$95"},
+    {pk:"USER#42",sk:"ORDER#2024-09",d:"$40"},
+    {pk:"USER#7", sk:"PROFILE",d:"name=Lin"},
+    {pk:"USER#7", sk:"ORDER#2024-02",d:"$22"},
+    {pk:"CELEB#1",sk:"ORDER#2024-01",d:"$10"},
+    {pk:"CELEB#1",sk:"ORDER#2024-01b",d:"$11"},
+    {pk:"CELEB#1",sk:"ORDER#2024-01c",d:"$12"}
+  ];
+  function render(match,hot){
+    const t=$("dyn-table");t.innerHTML="";
+    items.forEach(it=>{const hit=match?match(it):false;
+      const row=document.createElement("div");
+      row.style.cssText=`display:flex;gap:10px;font-family:var(--mono);font-size:.72rem;padding:7px 10px;border-radius:6px;margin-bottom:3px;transition:.2s;
+        background:${hit?(hot?"rgba(255,93,108,.18)":"rgba(70,232,145,.16)"):"var(--panel2)"};
+        border:1px solid ${hit?(hot?"var(--red)":"var(--green)"):"var(--line2)"};
+        opacity:${match && !hit ? 0.35 : 1}`;
+      row.innerHTML=`<span style="color:var(--violet);width:90px">${it.pk}</span><span style="color:var(--cyan);width:130px">${it.sk}</span><span style="color:var(--mut)">${it.d}</span>`;
+      t.appendChild(row);});
+  }
+  $("dyn-q1").onclick=()=>{render(it=>it.pk==="USER#42"&&it.sk.startsWith("ORDER#"));
+    $("dyn-note").innerHTML="› <b>PK=USER#42 AND begins_with(SK,'ORDER#')</b> — engine jumps straight to that partition, reads only its order items. No table scan.";};
+  $("dyn-q2").onclick=()=>{render(it=>it.pk==="USER#42"&&it.sk>="ORDER#2024"&&it.sk<"ORDER#2025");
+    $("dyn-note").innerHTML="› <b>SK BETWEEN ORDER#2024 AND ORDER#2025</b> — the sort key makes a range query inside one partition trivial. This is why you model the SK around your queries.";};
+  $("dyn-hot").onclick=()=>{render(it=>it.pk==="CELEB#1",true);
+    $("dyn-note").innerHTML="› ⚡ All CELEB#1 traffic hits ONE partition → <b style='color:var(--red)'>hot partition</b> throttling. Fix: add a suffix shard to the PK (CELEB#1#01..#10) to spread the load.";};
+  $("dyn-reset").onclick=()=>{render(null);$("dyn-note").innerHTML="› pick a query — only the matching partition rows light up.";};
+  render(null);
+})();
+
+/* ===== 06 CACHING ===== */
+(function(){
+  const strategies=["Cache-aside","Write-through","Write-back"];
+  let strat=0, db="v1", cache=null, ver=1, hits=0, miss=0;
+  function paint(state){
+    const app=$("cache-app"),ca=$("cache-cache"),dbx=$("cache-db");
+    $("cache-app-v").textContent=state.app||"–";
+    $("cache-cache-v").textContent=cache===null?"empty":cache;
+    $("cache-db-v").textContent=db;
+    ca.className="store"+(cache===null?" empty":"")+(state.cache||"");
+    dbx.className="store"+(state.db||"");
+    app.className="store"+(state.app?"":" empty");
+    $("cache-hits").textContent=hits;$("cache-miss").textContent=miss;
+  }
+  function read(){
+    if(strat===2){ // write-back: cache is source until flush
+      if(cache!==null){hits++;paint({app:cache,cache:" hit"});$("cache-note").innerHTML="› HIT from cache (write-back serves the freshest value here; DB may be behind).";}
+      else{miss++;cache=db;paint({app:db,cache:" miss"});$("cache-note").innerHTML="› MISS → loaded from DB into cache.";}
+      return;
+    }
+    if(cache!==null){hits++;paint({app:cache,cache:" hit"});
+      const stale=cache!==db;
+      $("cache-note").innerHTML="› HIT — served '"+cache+"' from cache without touching the DB."+(stale?" <span style='color:var(--red)'>(stale vs DB '"+db+"' — invalidation slipped!)</span>":"");}
+    else{miss++;cache=db;paint({app:db,cache:" miss",db:" fresh"});
+      $("cache-note").innerHTML="› MISS — cache empty, read DB '"+db+"', then populated the cache (cache-aside fill).";}
+  }
+  function write(){
+    ver++;const nv="v"+ver;
+    if(strat===0){db=nv;cache=null;paint({db:" fresh"});
+      $("cache-note").innerHTML="› CACHE-ASIDE write: updated DB to '"+nv+"' and <b>invalidated</b> the cache. Next read is a miss that reloads fresh.";}
+    else if(strat===1){db=nv;cache=nv;paint({db:" fresh",cache:" fresh"});
+      $("cache-note").innerHTML="› WRITE-THROUGH: wrote '"+nv+"' to cache AND DB together — always consistent, slightly slower write.";}
+    else{cache=nv;paint({cache:" fresh"});
+      $("cache-note").innerHTML="› WRITE-BACK: wrote '"+nv+"' to cache only. DB still shows '"+db+"' — <b style='color:var(--red)'>fast, but a cache crash loses it.</b>";}
+  }
+  function expire(){cache=null;paint({});
+    $("cache-note").innerHTML="› TTL expired — cache cleared. If a hot key expires under heavy load, many requests stampede the DB at once (thundering herd).";}
+  const tabsEl=$("cache-tabs");
+  function tabs(){tabsEl.innerHTML="";strategies.forEach((s,i)=>{const t=document.createElement("div");t.className="tab"+(i===strat?" active":"");
+    t.textContent=s;t.onclick=()=>{strat=i;reset();};tabsEl.appendChild(t);});}
+  function reset(){db="v1";cache=null;ver=1;hits=0;miss=0;tabs();paint({});
+    $("cache-note").innerHTML="› "+strategies[strat]+" selected. Try: read (miss→fill), read again (hit), write, then read.";}
+  $("cache-read").onclick=read;$("cache-write").onclick=write;$("cache-expire").onclick=expire;$("cache-reset").onclick=reset;
+  reset();
+})();
+
+/* ===== 07 ISOLATION ===== */
+(function(){
+  const levels=["Read Uncommitted","Read Committed","Repeatable Read","Serializable"];
+  const scenarios=["Dirty read","Non-repeatable read","Phantom read"];
+  let level=1, scen=0, busy=false;
+  function steps(){
+    if(scen===0){const r=level===0?"$200":"$100";return{anom:level===0,name:"Dirty read",
+      s:[{t:1,x:"BEGIN"},{t:1,x:"UPDATE balance = $200  (uncommitted)"},{t:2,x:"BEGIN"},{t:2,x:"SELECT balance",r:r},{t:1,x:"ROLLBACK  ($200 never existed)"}]};}
+    if(scen===1){const r2=level<=1?"$150":"$100";return{anom:level<=1,name:"Non-repeatable read",
+      s:[{t:1,x:"BEGIN"},{t:1,x:"SELECT balance",r:"$100"},{t:2,x:"BEGIN"},{t:2,x:"UPDATE balance = $150"},{t:2,x:"COMMIT"},{t:1,x:"SELECT balance (again)",r:r2},{t:1,x:"COMMIT"}]};}
+    const c2=level<=1?"3 rows":"2 rows";return{anom:level<=1,name:"Phantom read",
+      s:[{t:1,x:"BEGIN"},{t:1,x:"SELECT COUNT(*) WHERE amt>100",r:"2 rows"},{t:2,x:"BEGIN"},{t:2,x:"INSERT row (amt=500)"},{t:2,x:"COMMIT"},{t:1,x:"SELECT COUNT(*) WHERE amt>100",r:c2},{t:1,x:"COMMIT"}]};
+  }
+  function tabs(){
+    const lv=$("iso-levels");lv.innerHTML="";levels.forEach((l,i)=>{const t=document.createElement("div");t.className="tab"+(i===level?" active":"");
+      t.textContent=l;t.onclick=()=>{level=i;reset();};lv.appendChild(t);});
+    const sc=$("iso-scenarios");sc.innerHTML="";scenarios.forEach((s,i)=>{const t=document.createElement("div");t.className="tab"+(i===scen?" active":"");
+      t.style.fontSize=".7rem";t.textContent=s;t.onclick=()=>{scen=i;reset();};sc.appendChild(t);});
+  }
+  function reset(){busy=false;tabs();$("iso-t1").innerHTML="";$("iso-t2").innerHTML="";$("iso-verdict").style.display="none";}
+  async function run(){
+    if(busy)return;busy=true;$("iso-t1").innerHTML="";$("iso-t2").innerHTML="";$("iso-verdict").style.display="none";
+    const {s,anom,name}=steps();
+    const els=[];
+    for(const step of s){
+      const panel=$(step.t===1?"iso-t1":"iso-t2");
+      const line=document.createElement("div");line.className="txline run";
+      line.innerHTML=step.x+(step.r?` &nbsp;→ <span class="res">${step.r}</span>`:"");
+      panel.appendChild(line);els.push(line);
+      await wait(720);line.classList.remove("run");line.classList.add("done");
+    }
+    const v=$("iso-verdict");v.style.display="block";v.className="anomaly "+(anom?"bad":"ok");
+    let extra="";
+    if(scen===2&&level===2)extra=" (The SQL standard would <i>allow</i> this at Repeatable Read; MySQL/Postgres block it in practice.)";
+    const reader=scen===0?"T2":"T1";   // dirty read: T2 reads T1's uncommitted write; others: T1 re-reads
+    v.innerHTML=anom
+      ? `⚠ <b>${name} OCCURRED</b> at ${levels[level]} — ${reader} saw a value that shouldn't be visible. Raise the level to prevent it.`
+      : `✓ <b>${name} PREVENTED</b> at ${levels[level]} — ${reader}'s view stayed consistent.${extra}`;
+    busy=false;
+  }
+  $("iso-run").onclick=run;$("iso-reset").onclick=reset;
+  reset();
+})();
+</script>
+</body>
+</html>

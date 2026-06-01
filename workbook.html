@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Workbook — Graded SQL & DB-Design Practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Spline+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0a0f0c;--ink2:#0c120b;--panel:#10160f;--panel2:#161e14;
+  --line:#23301f;--line2:#33442b;
+  --green:#7cf08a;--green-dim:#3a7a41;--amber:#ffc24b;--cyan:#5fd8ff;--red:#ff6b76;--violet:#c2a3ff;
+  --txt:#e2efe2;--mut:#93a892;--faint:#5f7560;
+  --mono:'JetBrains Mono',ui-monospace,monospace;--disp:'Syne',sans-serif;--body:'Spline Sans',sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#0a0f0c;color:var(--txt);font-family:var(--body);line-height:1.62;font-size:16px;
+  background-image:linear-gradient(rgba(124,240,138,.025) 1px,transparent 1px);background-size:100% 30px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:880px;margin:0 auto;padding:0 22px}
+header{padding:80px 0 36px}
+.kicker{font-family:var(--mono);color:var(--green);font-size:.76rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:16px}
+h1{font-family:var(--disp);font-weight:800;font-size:clamp(2.4rem,6vw,4.2rem);line-height:1;margin:0 0 18px;letter-spacing:-1px}
+h1 .g{color:var(--green)}
+.lede{font-size:1.1rem;color:var(--mut);max-width:620px}.lede b{color:var(--txt)}
+.how{font-family:var(--mono);font-size:.8rem;color:var(--faint);border:1px solid var(--line2);border-radius:10px;padding:14px 16px;margin-top:26px}
+.how b{color:var(--green)}
+nav{position:sticky;top:0;z-index:30;background:rgba(10,15,12,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:14px;height:50px;align-items:center;flex-wrap:wrap}
+nav .b{font-family:var(--mono);font-weight:700;color:var(--green);font-size:.82rem}
+nav .l{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
+nav a{font-family:var(--mono);font-size:.72rem;color:var(--mut);text-decoration:none;padding:5px 9px;border-radius:6px}
+nav a:hover{color:var(--green);background:var(--panel)}
+section{padding:40px 0;border-top:1px dashed var(--line2)}
+h2{font-family:var(--disp);font-weight:800;font-size:1.9rem;margin:0 0 6px;letter-spacing:-.5px}
+.sec-sub{color:var(--mut);margin-bottom:20px}
+.schema{background:#0c130c;border:1px solid var(--line2);border-radius:12px;padding:18px 20px;font-family:var(--mono);font-size:.8rem;color:var(--mut);line-height:1.7;white-space:pre-wrap}
+.schema b{color:var(--green)}.schema i{color:var(--amber);font-style:normal}
+.q{border:1px solid var(--line2);border-radius:14px;padding:20px 22px;margin-bottom:16px;background:linear-gradient(180deg,var(--panel),#0c120b)}
+.q-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.qn{font-family:var(--mono);font-size:.78rem;color:var(--faint);font-weight:700}
+.badge{font-family:var(--mono);font-size:.6rem;text-transform:uppercase;letter-spacing:1px;padding:3px 9px;border-radius:99px;font-weight:700}
+.badge.easy{background:rgba(124,240,138,.14);color:var(--green);border:1px solid var(--green-dim)}
+.badge.med{background:rgba(255,194,75,.14);color:var(--amber);border:1px solid #7a5e1f}
+.badge.hard{background:rgba(255,107,118,.14);color:var(--red);border:1px solid #7a2f34}
+.badge.tag{background:rgba(95,216,255,.12);color:var(--cyan);border:1px solid #1f5e7a}
+.q .ask{font-size:1.02rem;color:var(--txt);margin-bottom:8px}
+.q .ask code{font-family:var(--mono);font-size:.85em;background:rgba(95,216,255,.1);color:var(--cyan);padding:1px 5px;border-radius:4px}
+details{margin-top:10px;border-top:1px dashed var(--line2);padding-top:10px}
+summary{cursor:pointer;font-family:var(--mono);font-size:.76rem;color:var(--green);list-style:none;user-select:none;transition:.15s;display:inline-block}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸ ";color:var(--green-dim)}
+details[open] summary::before{content:"▾ "}
+summary:hover{color:var(--amber)}
+details.hint summary{color:var(--amber)}
+pre{background:#070b07;border:1px solid var(--line);border-left:2px solid var(--green-dim);border-radius:0 8px 8px 0;
+  padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:.8rem;line-height:1.55;color:var(--txt);margin:10px 0}
+.k{color:var(--violet)}.fn{color:var(--cyan)}.cm{color:var(--faint)}.st{color:var(--green)}
+.why{font-size:.92rem;color:var(--mut);margin-top:8px}.why b{color:var(--txt)}
+.design{border:1px solid var(--line2);border-radius:14px;padding:20px 22px;margin-bottom:16px;background:var(--panel)}
+.design .ask{font-size:1.05rem;color:var(--txt);margin-bottom:6px;font-weight:600}
+.listen{font-family:var(--mono);font-size:.74rem;color:var(--amber);background:rgba(255,194,75,.07);border-left:2px solid #7a5e1f;padding:8px 12px;border-radius:0 6px 6px 0;margin-top:10px}
+ul.tight{margin:8px 0;padding-left:20px}ul.tight li{margin-bottom:5px;color:var(--mut)}
+ul.tight li b{color:var(--txt)}
+footer{padding:50px 0 80px;border-top:1px dashed var(--line2);color:var(--faint);font-family:var(--mono);font-size:.8rem}
+footer b{color:var(--green)}
+a.inl{color:var(--cyan);text-decoration:none;border-bottom:1px dotted #1f5e7a}
+::selection{background:var(--green);color:#0a0f0c}
+</style>
+</head>
+<body>
+<style id="sbcss">
+#seriesbar{font-family:'JetBrains Mono',ui-monospace,monospace;background:#06080c;border-bottom:1px solid #1d2633;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;position:relative;z-index:60}
+#seriesbar .sb-home{color:#ffb000;text-decoration:none;font-weight:700;font-size:.74rem;letter-spacing:.5px}
+#seriesbar nav{margin-left:auto;display:flex;gap:3px;flex-wrap:wrap}
+#seriesbar nav a{color:#7c8aa0;text-decoration:none;font-size:.7rem;padding:4px 9px;border-radius:6px;transition:.15s}
+#seriesbar nav a:hover{color:#3ad7ff;background:#11151f}
+#seriesbar nav a.cur{color:#0a0d13;background:#3ad7ff;font-weight:700}
+</style><div id="seriesbar"><a class="sb-home" href="index.html">▚ SQL × DB · the full course</a><nav><a href="index.html">Home</a><a href="sql-guide.html">01 · Guide</a><a href="internals.html">02 · Internals</a><a href="distributed.html">03 · Distributed</a><a href="workbook.html" class="cur">04 · Workbook</a></nav></div>
+<nav><div class="wrap">
+  <span class="b">▚ THE WORKBOOK</span>
+  <span class="l"><a href="#sql">sql drills</a><a href="#design">design prompts</a><a href="#rapid">rapid-fire</a></span>
+</div></nav>
+
+<header><div class="wrap">
+  <div class="kicker">Practice · Part 4 · turn knowledge into fluency</div>
+  <h1>Don't read it.<br><span class="g">Solve</span> it.</h1>
+  <p class="lede">Knowing how a window function works and <b>writing one correctly in 90 seconds under pressure</b> are different skills — and interviews test the second. Attempt each problem on paper or in a real DB <b>before</b> opening the solution.</p>
+  <div class="how"><b>How to use:</b> read the prompt → try it yourself → open <b>▸ Hint</b> only if stuck → check <b>▸ Solution</b> and read the <i>why</i>, not just the code. Spin up a free Postgres (or use db-fiddle / sqliteonline) and run them for real.</div>
+</div></header>
+
+<section id="schema"><div class="wrap">
+  <h2>The schema</h2>
+  <p class="sec-sub">Every drill below runs against these tables. Picture them concretely.</p>
+  <div class="schema"><b>departments</b>(<i>id</i>, name)
+<b>employees</b> (<i>id</i>, name, dept_id→departments.id, manager_id→employees.id, salary, hired_at)
+<b>customers</b> (<i>id</i>, name, country, signup_at)
+<b>orders</b>    (<i>id</i>, customer_id→customers.id, amount, status, created_at)
+<b>logins</b>    (user_id, login_date)        <span style="color:var(--faint)">-- one row per user per day they logged in</span></div>
+</div></section>
+
+<section id="sql"><div class="wrap">
+  <h2>SQL drills</h2>
+  <p class="sec-sub">Roughly easy → hard. Difficulty and the technique it tests are tagged.</p>
+
+  <div class="q"><div class="q-top"><span class="qn">01</span><span class="badge easy">easy</span><span class="badge tag">aggregation</span></div>
+    <div class="ask">Find the <b>second-highest distinct salary</b>. Return NULL if it doesn't exist.</div>
+    <details class="hint"><summary>Hint</summary><div class="why">Sort distinct salaries descending and skip one. <code>OFFSET</code> + <code>LIMIT</code>, or a window with <code>DENSE_RANK</code>. A bare subquery returns NULL automatically when empty.</div></details>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> (<span class="k">SELECT</span> <span class="k">DISTINCT</span> salary
+        <span class="k">FROM</span> employees
+        <span class="k">ORDER BY</span> salary <span class="k">DESC</span>
+        <span class="k">OFFSET</span> 1 <span class="k">LIMIT</span> 1) <span class="k">AS</span> second_highest;</pre>
+    <div class="why"><b>Why:</b> wrapping it as a scalar subquery makes the result NULL when there's no 2nd row (a bare <code>OFFSET 1 LIMIT 1</code> returns zero <i>rows</i>, not a NULL). <code>DISTINCT</code> handles tied top salaries — without it, two people earning the max would make the "2nd" still the max.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">02</span><span class="badge easy">easy</span><span class="badge tag">left join + group</span></div>
+    <div class="ask">Count employees per department, <b>including departments with zero employees</b>.</div>
+    <details class="hint"><summary>Hint</summary><div class="why">A plain inner join drops empty departments. Start FROM departments and LEFT JOIN. Count the employee column, not <code>*</code>.</div></details>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> d.name, <span class="fn">COUNT</span>(e.id) <span class="k">AS</span> headcount
+<span class="k">FROM</span> departments d
+<span class="k">LEFT JOIN</span> employees e <span class="k">ON</span> e.dept_id = d.id
+<span class="k">GROUP BY</span> d.id, d.name
+<span class="k">ORDER BY</span> headcount <span class="k">DESC</span>;</pre>
+    <div class="why"><b>Why:</b> <code>COUNT(e.id)</code> counts only real matches — for an empty department the LEFT JOIN produces one row with NULL employee columns, and <code>COUNT(e.id)</code> correctly returns 0, whereas <code>COUNT(*)</code> would wrongly return 1.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">03</span><span class="badge easy">easy</span><span class="badge tag">anti-join</span></div>
+    <div class="ask">List customers who have <b>never placed an order</b>.</div>
+    <details class="hint"><summary>Hint</summary><div class="why">Three ways: <code>NOT EXISTS</code>, LEFT JOIN with <code>IS NULL</code>, or <code>NOT IN</code>. One of those is dangerous with NULLs — avoid it.</div></details>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> c.*
+<span class="k">FROM</span> customers c
+<span class="k">WHERE</span> <span class="k">NOT EXISTS</span> (
+    <span class="k">SELECT</span> 1 <span class="k">FROM</span> orders o <span class="k">WHERE</span> o.customer_id = c.id
+);</pre>
+    <div class="why"><b>Why:</b> <code>NOT EXISTS</code> is NULL-safe and short-circuits on the first match. <code>NOT IN (SELECT customer_id ...)</code> returns <b>nothing</b> if that column contains a single NULL, because <code>x &lt;&gt; NULL</code> is UNKNOWN for every row. This is a classic trap interviewers set.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">04</span><span class="badge med">medium</span><span class="badge tag">window · top-N-per-group</span></div>
+    <div class="ask">Return the <b>highest-paid employee in each department</b> (ties: any one is fine).</div>
+    <details class="hint"><summary>Hint</summary><div class="why"><code>ROW_NUMBER()</code> partitioned by department, ordered by salary desc, then keep rank 1. You can't filter a window function in WHERE — wrap it.</div></details>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> * <span class="k">FROM</span> (
+  <span class="k">SELECT</span> e.*,
+         <span class="fn">ROW_NUMBER</span>() <span class="k">OVER</span> (<span class="k">PARTITION BY</span> dept_id
+                            <span class="k">ORDER BY</span> salary <span class="k">DESC</span>) <span class="k">AS</span> rn
+  <span class="k">FROM</span> employees e
+) t
+<span class="k">WHERE</span> rn = 1;</pre>
+    <div class="why"><b>Why:</b> the window is computed at SELECT time — after WHERE — so you must compute it in a subquery/CTE, then filter <code>rn = 1</code> outside. Use <code>RANK()</code> instead if you want <i>all</i> tied top earners.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">05</span><span class="badge med">medium</span><span class="badge tag">window · running total</span></div>
+    <div class="ask">Daily order revenue <b>and a running cumulative total</b>, ordered by day.</div>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> day, daily,
+       <span class="fn">SUM</span>(daily) <span class="k">OVER</span> (<span class="k">ORDER BY</span> day
+            <span class="k">ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</span>) <span class="k">AS</span> running
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> <span class="fn">date_trunc</span>(<span class="st">'day'</span>, created_at) <span class="k">AS</span> day,
+         <span class="fn">SUM</span>(amount) <span class="k">AS</span> daily
+  <span class="k">FROM</span> orders <span class="k">GROUP BY</span> 1
+) d;</pre>
+    <div class="why"><b>Why:</b> aggregate to a daily total first, then a windowed <code>SUM</code> with an explicit frame accumulates it. State the frame: the default with <code>ORDER BY</code> is <code>RANGE</code>, which lumps same-day ties together — fine here, but <code>ROWS</code> is the safe habit.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">06</span><span class="badge med">medium</span><span class="badge tag">correlated subquery</span></div>
+    <div class="ask">Employees who earn <b>more than their own department's average</b> salary.</div>
+    <details><summary>Solution</summary>
+<pre><span class="cm">-- correlated form</span>
+<span class="k">SELECT</span> e.*
+<span class="k">FROM</span> employees e
+<span class="k">WHERE</span> e.salary &gt; (
+    <span class="k">SELECT</span> <span class="fn">AVG</span>(e2.salary) <span class="k">FROM</span> employees e2
+    <span class="k">WHERE</span> e2.dept_id = e.dept_id
+);
+
+<span class="cm">-- usually faster: window, no re-scan per row</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> (
+  <span class="k">SELECT</span> e.*, <span class="fn">AVG</span>(salary) <span class="k">OVER</span> (<span class="k">PARTITION BY</span> dept_id) <span class="k">AS</span> avg_d
+  <span class="k">FROM</span> employees e
+) t <span class="k">WHERE</span> salary &gt; avg_d;</pre>
+    <div class="why"><b>Why:</b> the correlated subquery conceptually re-computes the average for every row; the window version computes each department's average once. Mention both and you've shown you think about cost, not just correctness.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">07</span><span class="badge med">medium</span><span class="badge tag">window · LAG</span></div>
+    <div class="ask">Monthly revenue with the <b>change vs the previous month</b> (and % change).</div>
+    <details><summary>Solution</summary>
+<pre><span class="k">WITH</span> m <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="fn">date_trunc</span>(<span class="st">'month'</span>,created_at) mth, <span class="fn">SUM</span>(amount) rev
+  <span class="k">FROM</span> orders <span class="k">GROUP BY</span> 1
+)
+<span class="k">SELECT</span> mth, rev,
+       rev - <span class="fn">LAG</span>(rev) <span class="k">OVER</span> (<span class="k">ORDER BY</span> mth) <span class="k">AS</span> delta,
+       <span class="fn">ROUND</span>(100.0*(rev-<span class="fn">LAG</span>(rev) <span class="k">OVER</span>(<span class="k">ORDER BY</span> mth))
+             / <span class="fn">NULLIF</span>(<span class="fn">LAG</span>(rev) <span class="k">OVER</span>(<span class="k">ORDER BY</span> mth),0), 1) <span class="k">AS</span> pct
+<span class="k">FROM</span> m;</pre>
+    <div class="why"><b>Why:</b> <code>LAG</code> pulls the prior row's value. <code>NULLIF(...,0)</code> guards against divide-by-zero, and the first month's delta is NULL (no prior row) — exactly right.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">08</span><span class="badge med">medium</span><span class="badge tag">dedup</span></div>
+    <div class="ask">Customers were imported with <b>duplicate rows by email</b>. Delete the dupes, keeping the lowest <code>id</code>.</div>
+    <details><summary>Solution</summary>
+<pre><span class="cm">-- portable: window to pick survivors</span>
+<span class="k">DELETE FROM</span> customers
+<span class="k">WHERE</span> id <span class="k">IN</span> (
+  <span class="k">SELECT</span> id <span class="k">FROM</span> (
+    <span class="k">SELECT</span> id, <span class="fn">ROW_NUMBER</span>() <span class="k">OVER</span>
+           (<span class="k">PARTITION BY</span> email <span class="k">ORDER BY</span> id) <span class="k">AS</span> rn
+    <span class="k">FROM</span> customers
+  ) t <span class="k">WHERE</span> rn &gt; 1
+);</pre>
+    <div class="why"><b>Why:</b> partition by the duplicate key, number rows, delete everything but rank 1. Always say how you'd <i>prevent</i> recurrence: a <code>UNIQUE</code> constraint on email.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">09</span><span class="badge med">medium</span><span class="badge tag">percentile</span></div>
+    <div class="ask">Find the <b>median salary</b> per department.</div>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> dept_id,
+       <span class="fn">PERCENTILE_CONT</span>(0.5) <span class="k">WITHIN GROUP</span> (<span class="k">ORDER BY</span> salary) <span class="k">AS</span> median
+<span class="k">FROM</span> employees
+<span class="k">GROUP BY</span> dept_id;</pre>
+    <div class="why"><b>Why:</b> <code>PERCENTILE_CONT</code> (Postgres/Oracle) is the clean answer. If the engine lacks it, the portable trick is to average the middle row(s) using <code>ROW_NUMBER</code> from both ends — worth knowing as a fallback.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">10</span><span class="badge med">medium</span><span class="badge tag">pivot</span></div>
+    <div class="ask">For each month, a column count of orders that are <code>paid</code>, <code>pending</code>, and <code>cancelled</code> (pivot rows → columns).</div>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> <span class="fn">date_trunc</span>(<span class="st">'month'</span>,created_at) <span class="k">AS</span> mth,
+  <span class="fn">COUNT</span>(*) <span class="k">FILTER</span> (<span class="k">WHERE</span> status=<span class="st">'paid'</span>)      <span class="k">AS</span> paid,
+  <span class="fn">COUNT</span>(*) <span class="k">FILTER</span> (<span class="k">WHERE</span> status=<span class="st">'pending'</span>)   <span class="k">AS</span> pending,
+  <span class="fn">COUNT</span>(*) <span class="k">FILTER</span> (<span class="k">WHERE</span> status=<span class="st">'cancelled'</span>) <span class="k">AS</span> cancelled
+<span class="k">FROM</span> orders <span class="k">GROUP BY</span> 1 <span class="k">ORDER BY</span> 1;</pre>
+    <div class="why"><b>Why:</b> conditional aggregation is the portable pivot. <code>FILTER</code> is the clean Postgres form; in MySQL use <code>SUM(status='paid')</code>. Mention this is exactly how you'd build a status dashboard.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">11</span><span class="badge hard">hard</span><span class="badge tag">gaps & islands</span></div>
+    <div class="ask">For each user, find their <b>longest streak of consecutive daily logins</b> from the <code>logins</code> table.</div>
+    <details class="hint"><summary>Hint</summary><div class="why">The trick: <code>login_date - ROW_NUMBER() OVER (PARTITION BY user ORDER BY date)</code> is constant within a consecutive run. Group by that constant to form "islands."</div></details>
+    <details><summary>Solution</summary>
+<pre><span class="k">WITH</span> grp <span class="k">AS</span> (
+  <span class="k">SELECT</span> user_id, login_date,
+         login_date - (<span class="fn">ROW_NUMBER</span>() <span class="k">OVER</span>
+           (<span class="k">PARTITION BY</span> user_id <span class="k">ORDER BY</span> login_date))::int <span class="k">AS</span> island
+  <span class="k">FROM</span> logins
+)
+<span class="k">SELECT</span> user_id, <span class="fn">MAX</span>(streak) <span class="k">AS</span> longest <span class="k">FROM</span> (
+  <span class="k">SELECT</span> user_id, island, <span class="fn">COUNT</span>(*) <span class="k">AS</span> streak
+  <span class="k">FROM</span> grp <span class="k">GROUP BY</span> user_id, island
+) s <span class="k">GROUP BY</span> user_id;</pre>
+    <div class="why"><b>Why:</b> consecutive dates increase by 1 and so does ROW_NUMBER, so their difference stays constant across a run and jumps at a gap. Group by that difference → each group is one streak; count its rows. This pattern (gaps &amp; islands) shows up constantly disguised as "consecutive X."</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">12</span><span class="badge hard">hard</span><span class="badge tag">window · ratio</span></div>
+    <div class="ask">For each employee, the <b>% of their department's total payroll</b> their salary represents.</div>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> name, dept_id, salary,
+   <span class="fn">ROUND</span>(100.0 * salary /
+     <span class="fn">SUM</span>(salary) <span class="k">OVER</span> (<span class="k">PARTITION BY</span> dept_id), 2) <span class="k">AS</span> pct_of_dept
+<span class="k">FROM</span> employees;</pre>
+    <div class="why"><b>Why:</b> a windowed <code>SUM</code> partitioned by department gives each row its department total <i>without collapsing rows</i>, so you can divide the individual salary by it inline. Doing this with GROUP BY would force a join back.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">13</span><span class="badge hard">hard</span><span class="badge tag">sessionization</span></div>
+    <div class="ask">Group each user's logins into <b>sessions</b>, where a gap of more than 30 days starts a new session. Output a session number per row.</div>
+    <details class="hint"><summary>Hint</summary><div class="why">Use <code>LAG</code> to get the previous date, flag rows where the gap &gt; 30 days as "new session" (1/0), then cumulative-sum the flags.</div></details>
+    <details><summary>Solution</summary>
+<pre><span class="k">WITH</span> flagged <span class="k">AS</span> (
+  <span class="k">SELECT</span> user_id, login_date,
+    <span class="k">CASE WHEN</span> login_date - <span class="fn">LAG</span>(login_date) <span class="k">OVER</span>
+         (<span class="k">PARTITION BY</span> user_id <span class="k">ORDER BY</span> login_date) &gt; 30
+         <span class="k">THEN</span> 1 <span class="k">ELSE</span> 0 <span class="k">END</span> <span class="k">AS</span> is_new
+  <span class="k">FROM</span> logins
+)
+<span class="k">SELECT</span> user_id, login_date,
+  <span class="fn">SUM</span>(is_new) <span class="k">OVER</span> (<span class="k">PARTITION BY</span> user_id
+       <span class="k">ORDER BY</span> login_date) + 1 <span class="k">AS</span> session_no
+<span class="k">FROM</span> flagged;</pre>
+    <div class="why"><b>Why:</b> the cumulative sum of "did a new session start here?" flags is itself a monotonically increasing session id. <code>LAG</code> + running <code>SUM</code> is the canonical sessionization pattern — analytics interviews love it.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">14</span><span class="badge hard">hard</span><span class="badge tag">recursive CTE</span></div>
+    <div class="ask">Print the <b>full management chain depth</b> for every employee (CEO = level 1).</div>
+    <details><summary>Solution</summary>
+<pre><span class="k">WITH RECURSIVE</span> chain <span class="k">AS</span> (
+  <span class="k">SELECT</span> id, name, manager_id, 1 <span class="k">AS</span> lvl     <span class="cm">-- anchor: top</span>
+  <span class="k">FROM</span> employees <span class="k">WHERE</span> manager_id <span class="k">IS NULL</span>
+  <span class="k">UNION ALL</span>
+  <span class="k">SELECT</span> e.id, e.name, e.manager_id, c.lvl + 1   <span class="cm">-- step down</span>
+  <span class="k">FROM</span> employees e <span class="k">JOIN</span> chain c <span class="k">ON</span> e.manager_id = c.id
+)
+<span class="k">SELECT</span> name, lvl <span class="k">FROM</span> chain <span class="k">ORDER BY</span> lvl;</pre>
+    <div class="why"><b>Why:</b> the anchor seeds with the CEO; the recursive term joins each employee to their already-placed manager, adding 1 to depth, until no new rows appear. Always note: guard against cycles (a depth cap) on data that might not be a clean tree.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">15</span><span class="badge hard">hard</span><span class="badge tag">gotcha · NULL</span></div>
+    <div class="ask">A teammate's query <code>WHERE dept_id NOT IN (SELECT dept_id FROM closed_depts)</code> returns <b>zero rows</b> even though it shouldn't. Why — and fix it.</div>
+    <details><summary>Solution</summary>
+    <div class="why"><b>Cause:</b> <code>closed_depts.dept_id</code> contains a NULL. <code>NOT IN</code> expands to <code>x &lt;&gt; a AND x &lt;&gt; b AND x &lt;&gt; NULL</code>; the comparison to NULL is UNKNOWN, which makes the whole AND chain UNKNOWN for <i>every</i> row, so nothing qualifies.</div>
+<pre><span class="cm">-- fix 1: NULL-safe anti-join</span>
+<span class="k">WHERE NOT EXISTS</span> (<span class="k">SELECT</span> 1 <span class="k">FROM</span> closed_depts c
+                 <span class="k">WHERE</span> c.dept_id = employees.dept_id)
+<span class="cm">-- fix 2: filter the NULLs out of the IN list</span>
+<span class="k">WHERE</span> dept_id <span class="k">NOT IN</span>
+  (<span class="k">SELECT</span> dept_id <span class="k">FROM</span> closed_depts <span class="k">WHERE</span> dept_id <span class="k">IS NOT NULL</span>)</pre>
+    <div class="why"><b>Takeaway:</b> default to <code>NOT EXISTS</code> for anti-joins; it's NULL-safe by design.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">16</span><span class="badge hard">hard</span><span class="badge tag">gotcha · join</span></div>
+    <div class="ask">"All customers, plus their 2024 orders if any" — but this query drops customers with no 2024 orders. Fix it.
+    <pre><span class="k">SELECT</span> c.*, o.id <span class="k">FROM</span> customers c
+<span class="k">LEFT JOIN</span> orders o <span class="k">ON</span> o.customer_id = c.id
+<span class="k">WHERE</span> o.created_at &gt;= <span class="st">'2024-01-01'</span>;</pre></div>
+    <details><summary>Solution</summary>
+<pre><span class="k">SELECT</span> c.*, o.id <span class="k">FROM</span> customers c
+<span class="k">LEFT JOIN</span> orders o
+  <span class="k">ON</span> o.customer_id = c.id
+  <span class="k">AND</span> o.created_at &gt;= <span class="st">'2024-01-01'</span>;   <span class="cm">-- move the filter into ON</span></pre>
+    <div class="why"><b>Why:</b> a condition on the <i>right</i> table in <code>WHERE</code> after a LEFT JOIN rejects the NULL-padded rows of unmatched customers, silently turning the outer join into an inner join. Putting the date condition in the <code>ON</code> clause filters which orders attach while still keeping every customer.</div></details>
+  </div>
+
+  <div class="q"><div class="q-top"><span class="qn">17</span><span class="badge hard">hard</span><span class="badge tag">performance</span></div>
+    <div class="ask"><code>SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20;</code> is slow on a 200M-row table. Walk through making it fast.</div>
+    <details><summary>Solution</summary>
+    <div class="why"><b>Reason about it out loud:</b></div>
+    <ul class="tight">
+      <li><b>Diagnose:</b> <code>EXPLAIN ANALYZE</code> — almost certainly a Seq Scan + a Sort of all of one customer's orders.</li>
+      <li><b>Index:</b> a composite <code>(customer_id, created_at DESC)</code>. The equality column leads; the sort column follows, so the index satisfies both the filter <i>and</i> the ordering — no separate sort step.</li>
+      <li><b>Covering:</b> if the app needs only a few columns, <code>INCLUDE</code> them for an index-only scan (no heap fetch).</li>
+      <li><b>Pagination:</b> for deep pages, replace <code>OFFSET</code> with keyset: <code>WHERE customer_id=? AND created_at &lt; :last ORDER BY created_at DESC LIMIT 20</code>.</li>
+      <li><b>At extreme scale:</b> partition by time or shard by <code>customer_id</code>.</li>
+    </ul>
+    <div class="why"><b>Why this scores:</b> you led with measurement, named <i>why</i> the column order matters, and scaled the answer to the data size instead of guessing.</div></details>
+  </div>
+</div></section>
+
+<section id="design"><div class="wrap">
+  <h2>Design prompts</h2>
+  <p class="sec-sub">Open-ended, like the real thing. There's no single right answer — interviewers grade <b>how you reason and which tradeoffs you name</b>. Each prompt lists what they're listening for.</p>
+
+  <div class="design">
+    <div class="ask">A. Design the schema for a <b>ride-sharing app</b> (riders, drivers, trips, payments).</div>
+    <details><summary>Model approach</summary>
+    <ul class="tight">
+      <li><b>Core tables:</b> users (role flag or separate riders/drivers), vehicles, trips (rider_id, driver_id, start/end geo + time, status, fare), payments (trip_id, amount, method, status).</li>
+      <li><b>Keys:</b> surrogate BIGINT/UUID PKs; FKs trip→rider, trip→driver. Money as <code>NUMERIC</code>, never float.</li>
+      <li><b>Access patterns first:</b> "a rider's trip history" → index <code>trips(rider_id, started_at)</code>; "a driver's trips" → <code>trips(driver_id, started_at)</code>.</li>
+      <li><b>Status as a lifecycle:</b> requested→matched→ongoing→completed/cancelled; consider an append-only trip_events table for audit.</li>
+      <li><b>Geo / live location:</b> not in the relational DB — that's high-frequency, ephemeral; use Redis / a geospatial store.</li>
+      <li><b>Scale:</b> trips table grows forever → partition by month; payments need a transaction with the trip update.</li>
+    </ul>
+    <div class="listen">Listening for: access-pattern-driven indexing, separating hot ephemeral data (location) from durable data, money type, and an awareness that trips is the table that explodes.</div></details>
+  </div>
+
+  <div class="design">
+    <div class="ask">B. Design a <b>URL shortener</b>. SQL or NoSQL? How do you generate and store short codes at scale?</div>
+    <details><summary>Model approach</summary>
+    <ul class="tight">
+      <li><b>Shape:</b> a single mapping <code>short_code → long_url (+ created_at, owner, hit_count)</code>. The dominant query is a point lookup by short_code — billions of reads.</li>
+      <li><b>Store:</b> a key-value / wide-column store (DynamoDB, Cassandra) fits perfectly — short_code as the partition key, O(1) lookup, trivially shardable. A relational DB works too at smaller scale.</li>
+      <li><b>Code generation:</b> base62 of an auto-incrementing counter (compact, collision-free) OR a hash of the URL truncated with collision-retry. Discuss the counter-coordination problem across shards (ranges handed out per node).</li>
+      <li><b>Caching:</b> hot URLs in a CDN/Redis — most traffic is a tiny set of links.</li>
+      <li><b>Analytics:</b> hit counts written async (don't block the redirect) to a separate store.</li>
+    </ul>
+    <div class="listen">Listening for: recognizing this is a read-heavy KV problem, the code-generation tradeoff (counter vs hash), and not blocking redirects on analytics writes.</div></details>
+  </div>
+
+  <div class="design">
+    <div class="ask">C. Design a store for a <b>rate limiter</b> (e.g. 100 requests / user / minute).</div>
+    <details><summary>Model approach</summary>
+    <ul class="tight">
+      <li><b>Not a relational job:</b> ultra-high write rate, tiny ephemeral values, needs atomic increment → <b>Redis</b>.</li>
+      <li><b>Fixed window:</b> key <code>rate:{user}:{minute}</code>, <code>INCR</code> + <code>EXPIRE</code>; simple but allows bursts at window edges.</li>
+      <li><b>Sliding window / token bucket:</b> smoother; token bucket stores tokens + last-refill timestamp, refilled on each request — the common production choice.</li>
+      <li><b>Atomicity:</b> do the check-and-decrement in one step (Lua script / atomic op) to avoid races under concurrency.</li>
+    </ul>
+    <div class="listen">Listening for: choosing the right tool (in-memory, atomic), and knowing fixed-window's edge-burst flaw vs token bucket.</div></details>
+  </div>
+
+  <div class="design">
+    <div class="ask">D. Design a <b>notifications / activity feed</b> for a social app. How do you handle a user with 10M followers?</div>
+    <details><summary>Model approach</summary>
+    <ul class="tight">
+      <li><b>Fan-out-on-write (push):</b> when someone posts, insert into each follower's feed. Fast reads, but a celebrity post = 10M writes — a thundering write storm.</li>
+      <li><b>Fan-out-on-read (pull):</b> build each user's feed by querying who they follow at read time. Cheap writes, expensive reads.</li>
+      <li><b>Hybrid (the real answer):</b> push for normal users, pull for celebrities — merge a user's pushed feed with a live query of the few celebrities they follow.</li>
+      <li><b>Store:</b> wide-column feed table keyed by <code>(user_id, ts)</code> for fast recent-feed reads; cache hot feeds.</li>
+    </ul>
+    <div class="listen">Listening for: the push/pull tradeoff and proposing the hybrid for the celebrity problem — this is THE classic feed question.</div></details>
+  </div>
+
+  <div class="design">
+    <div class="ask">E. Make <b>"a user's order history"</b> fast and correct at 500M orders across a sharded fleet.</div>
+    <details><summary>Model approach</summary>
+    <ul class="tight">
+      <li><b>Shard key = user_id</b> (hashed) so all of a user's orders live on one shard — the query never crosses shards.</li>
+      <li><b>Within the shard:</b> index <code>(user_id, created_at DESC)</code>; keyset pagination for deep history.</li>
+      <li><b>Caching:</b> recent history in Redis; invalidate on new order.</li>
+      <li><b>Consistency:</b> after placing an order, read from the primary (read-your-writes) so the user sees it immediately despite replica lag.</li>
+      <li><b>Tradeoff to name:</b> sharding by user makes "all orders in a time range across users" expensive (scatter-gather) — accept it because that's an analytics query for the warehouse, not the app.</li>
+    </ul>
+    <div class="listen">Listening for: shard-key choice tied to the access pattern, replica-lag awareness, and explicitly accepting the cost of the queries you de-prioritized.</div></details>
+  </div>
+
+  <div class="design">
+    <div class="ask">F. Design <b>idempotent payment processing</b> — a client may retry the same "charge $50" request.</div>
+    <details><summary>Model approach</summary>
+    <ul class="tight">
+      <li><b>Idempotency key:</b> client sends a unique key per logical charge. Store it with a <code>UNIQUE</code> constraint; a retry hits the constraint and returns the original result instead of charging twice.</li>
+      <li><b>Transaction:</b> insert the idempotency record + perform the charge in one DB transaction (atomicity) so a crash can't half-complete.</li>
+      <li><b>State machine:</b> payment status pending→succeeded/failed; never delete, append events for audit.</li>
+      <li><b>Concurrency:</b> two simultaneous retries — the UNIQUE constraint (or <code>SELECT ... FOR UPDATE</code>) serializes them so only one charges.</li>
+      <li><b>Exactly-once is a myth across networks</b> — you get at-least-once delivery + idempotent handling = effectively-once. Say this.</li>
+    </ul>
+    <div class="listen">Listening for: the idempotency-key + UNIQUE-constraint pattern, wrapping it in a transaction, and the maturity to say true exactly-once doesn't exist — you engineer effectively-once.</div></details>
+  </div>
+</div></section>
+
+<section id="rapid"><div class="wrap">
+  <h2>Rapid-fire</h2>
+  <p class="sec-sub">Say the answer out loud in one or two sentences, then check.</p>
+
+  <div class="q"><div class="ask">Why is <code>UNION ALL</code> usually faster than <code>UNION</code>?</div>
+    <details><summary>Answer</summary><div class="why"><code>UNION</code> removes duplicates, which requires a sort or hash over the whole result; <code>UNION ALL</code> just concatenates. Use <code>UNION ALL</code> whenever you know there are no duplicates (or don't care).</div></details></div>
+
+  <div class="q"><div class="ask">What's the difference between <code>WHERE</code> and <code>HAVING</code>?</div>
+    <details><summary>Answer</summary><div class="why"><code>WHERE</code> filters individual rows before grouping; <code>HAVING</code> filters whole groups after aggregation. Put non-aggregate conditions in WHERE so fewer rows reach the grouping step.</div></details></div>
+
+  <div class="q"><div class="ask">Postgres vs MySQL default isolation level?</div>
+    <details><summary>Answer</summary><div class="why">Postgres = Read Committed. MySQL InnoDB = Repeatable Read. Knowing your engine's default is a credibility check.</div></details></div>
+
+  <div class="q"><div class="ask">Why does an index speed reads but slow writes?</div>
+    <details><summary>Answer</summary><div class="why">Reads can locate rows without a full scan, but every INSERT/UPDATE/DELETE must also maintain every index on the table (and they cost storage). Index the columns you filter/join/sort on — guided by real query patterns.</div></details></div>
+
+  <div class="q"><div class="ask">Partitioning vs sharding in one line?</div>
+    <details><summary>Answer</summary><div class="why">Partitioning splits a table into pieces within one server; sharding splits data across multiple servers. Same idea, different blast radius.</div></details></div>
+
+  <div class="q"><div class="ask">A query has a composite index on <code>(a, b, c)</code>. Will <code>WHERE b = 5</code> use it?</div>
+    <details><summary>Answer</summary><div class="why">No — the leftmost-prefix rule. The index is sorted by a first, so it can serve filters that start from <code>a</code> (<code>a</code>, <code>a,b</code>, <code>a,b,c</code>) but not <code>b</code> or <code>c</code> alone.</div></details></div>
+</div></section>
+
+<footer><div class="wrap">
+  <p>That's the fluency layer. Read the two interactive pages for intuition, the SQL guide for reference, and grind these until the patterns are reflex.</p>
+  <p style="margin-top:14px">More reps: <a class="inl" href="https://leetcode.com/studyplan/top-sql-50/" target="_blank">LeetCode Top SQL 50</a> · <a class="inl" href="https://datalemur.com/" target="_blank">DataLemur</a> · <a class="inl" href="https://www.stratascratch.com/" target="_blank">StrataScratch</a> · <a class="inl" href="https://pgexercises.com/" target="_blank">PGExercises</a>.</p>
+  <p style="margin-top:14px;color:var(--faint)">▚ Part 3 of the series · attempt before you reveal.</p>
+</div></footer>
+</body>
+</html>
